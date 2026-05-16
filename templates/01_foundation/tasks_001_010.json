@@ -1,0 +1,776 @@
+[
+  {
+    "task_id": "foundation_001",
+    "concept_id": "filesystem_navigation",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 1,
+    "title": "Navigate to Your Home Directory",
+    "what": "Use the `cd` command to move to your home directory, then verify your location with `pwd`. This is the most fundamental navigation skill in Linux.",
+    "why": "Every security professional spends most of their time in the terminal. Knowing where you are in the filesystem is essential for safety - many security incidents start with someone running a destructive command in the wrong directory. The home directory (~) is your personal workspace and the safe starting point for most operations.",
+    "when": "Every time you open a terminal. Before running any file operations. When you're 'lost' in the filesystem. When SSH'ing into a remote server for the first time. When investigating a user's activity (their home directory contains their history and configs).",
+    "core_principle": "Spatial Awareness - You must always know your location in the filesystem to operate safely and effectively",
+    "career_relevance": {
+      "cloud_security": "When investigating cloud instances or auditing user activity, you'll frequently navigate to user home directories to check SSH keys, history, and configurations.",
+      "security_engineer": "Incident response begins with knowing where to look. Home directories contain user-level persistence mechanisms attackers exploit.",
+      "devsecops": "CI/CD pipelines often run as specific users. Understanding home directories helps debug pipeline issues and security contexts."
+    },
+    "instruction": "Open your terminal and:\n1. Run `cd ~` to go to your home directory\n2. Run `pwd` to print your current location\n3. Note the path - this is YOUR home directory",
+    "command_hint": "cd ~ && pwd",
+    "filesystem_paths": [
+      {
+        "path": "/home/",
+        "purpose": "Parent directory containing all user home directories",
+        "security_significance": "Each user's data lives here. Permissions matter - users should only access their own home directory.",
+        "is_critical": false
+      },
+      {
+        "path": "~",
+        "purpose": "Shortcut representing the current user's home directory",
+        "security_significance": "Contains personal configs, SSH keys, command history - all valuable to attackers",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Home directories contain SSH keys in ~/.ssh/ - prime target for attackers",
+      "Command history in ~/.bash_history can leak sensitive commands",
+      "Personal config files (.dotfiles) may contain credentials",
+      "Compromised home directory = compromised user account"
+    ],
+    "common_mistakes": [
+      "Running commands without knowing current directory (use pwd!)",
+      "Confusing /home (parent) with ~ (your specific home)",
+      "Running `rm -rf` without checking location first",
+      "Assuming you're in home when you might not be"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 6.2: Ensure user home directories permissions are 750 or more restrictive",
+      "NIST 800-53 AC-6: Least Privilege - users access only their own data"
+    ],
+    "verification_command": "pwd",
+    "expected_output": "/home/[your-username] (or /root if you're root user)",
+    "hints": [
+      "The tilde (~) is a shortcut for your home directory",
+      "`cd` with no arguments also takes you home",
+      "Check your username first with `whoami`"
+    ],
+    "next_steps": [
+      "Task 002: Explore your home directory contents",
+      "Task 003: Understand the Linux filesystem hierarchy",
+      "Task 010: Use absolute vs relative paths"
+    ],
+    "difficulty": 1,
+    "time_goal_minutes": 2,
+    "exposure_type": "first_exposure",
+    "prerequisites": [],
+    "wsl_compatible": true,
+    "wsl_notes": "In WSL, your home directory is typically /home/[username]. Note: This is DIFFERENT from your Windows home (/mnt/c/Users/[name]). Always be aware which filesystem you're working in."
+  },
+  {
+    "task_id": "foundation_002",
+    "concept_id": "filesystem_navigation",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 2,
+    "title": "List Files and Directories",
+    "what": "Use `ls` to list files and directories. Learn the essential flags: `-l` for detailed listing, `-a` to show hidden files, `-h` for human-readable sizes.",
+    "why": "Listing files is how you understand what's in any directory. Hidden files (starting with .) often contain configurations and credentials. The `-l` flag shows permissions, ownership, size, and modification time - all crucial security information.",
+    "when": "Before modifying any directory contents. When investigating suspicious activity. When auditing system configurations. When you arrive in a new directory and need to understand what's there. When checking for unauthorized files.",
+    "core_principle": "Visibility - You cannot secure what you cannot see. Hidden files often hide the most important (and dangerous) content.",
+    "career_relevance": {
+      "cloud_security": "Auditing S3 buckets, file shares, and storage requires understanding file listings. The same `ls -la` mindset applies to cloud storage.",
+      "security_engineer": "Forensic investigations start with `ls -la` to see ALL files, including hidden ones attackers might use to hide tools.",
+      "devsecops": "Pipeline scripts often check directory contents. Understanding ls output is fundamental to writing security automation."
+    },
+    "instruction": "In your home directory:\n1. Run `ls` to see visible files\n2. Run `ls -a` to see hidden files (notice the . files)\n3. Run `ls -la` to see detailed view with permissions\n4. Run `ls -lah` for human-readable sizes\n5. Compare the outputs - what extra information do you see?",
+    "command_hint": "ls -lah",
+    "filesystem_paths": [
+      {
+        "path": "~/.bashrc",
+        "purpose": "Bash shell configuration file (hidden)",
+        "security_significance": "Attackers may modify this to maintain persistence or steal credentials",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/",
+        "purpose": "Directory containing SSH keys and configurations",
+        "security_significance": "Contains private keys - extremely sensitive, never share contents",
+        "is_critical": true
+      },
+      {
+        "path": "~/.bash_history",
+        "purpose": "Record of commands typed in bash",
+        "security_significance": "Reveals user activity, can contain accidentally-typed passwords",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Hidden files (.dotfiles) often contain sensitive configurations",
+      "File permissions in ls -l output reveal access control issues",
+      "Modification times help identify recent attacker activity",
+      "Unexpected files in user directories may indicate compromise"
+    ],
+    "common_mistakes": [
+      "Using just `ls` and missing hidden files",
+      "Not reading the permission string in `ls -l` output",
+      "Ignoring file ownership column",
+      "Missing the difference between `.` (current) and `..` (parent) entries"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 6.1: Audit system file permissions regularly",
+      "PCI-DSS Requirement 10: Track and monitor access - need to see what files exist"
+    ],
+    "verification_command": "ls -la ~ | head -10",
+    "expected_output": "Detailed listing showing . and .. entries, plus hidden files starting with .",
+    "hints": [
+      "Combine flags: ls -la is the same as ls -l -a",
+      "The first character in ls -l shows file type (- for file, d for directory, l for link)",
+      "Try `ls -lt` to sort by modification time (newest first) - useful for finding recent changes"
+    ],
+    "next_steps": [
+      "Task 003: Understand the Linux filesystem hierarchy",
+      "Task 005: Read and understand file permissions",
+      "Task 015: Search for files across the system"
+    ],
+    "difficulty": 1,
+    "time_goal_minutes": 3,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_001"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL fully supports ls. Notice your Windows files (when at /mnt/c) may show unusual permissions because Windows uses different permission model."
+  },
+  {
+    "task_id": "foundation_003",
+    "concept_id": "filesystem_hierarchy",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 3,
+    "title": "Explore the Linux Filesystem Hierarchy",
+    "what": "Navigate to the root directory `/` and explore the top-level structure. Understand what each major directory contains. This is the foundation of all Linux work.",
+    "why": "Linux follows the Filesystem Hierarchy Standard (FHS). Every directory has a specific purpose. Security incidents often involve specific locations (logs in /var/log, configs in /etc). Knowing the layout means knowing WHERE to look during investigations.",
+    "when": "When troubleshooting any issue. During security incidents (where are the logs?). When hardening systems (which directories need protection?). When learning new services (where do they install?). When investigating unauthorized changes.",
+    "core_principle": "Standard Structure - The FHS provides predictability. Attackers exploit this knowledge; defenders must understand it better.",
+    "career_relevance": {
+      "cloud_security": "Cloud instances follow same FHS. Knowing /etc vs /var vs /opt helps you audit and secure cloud workloads efficiently.",
+      "security_engineer": "Forensic investigations require knowing WHERE evidence lives. /var/log for activity, /etc for configs, /home for user data, /tmp for malware staging.",
+      "devsecops": "Container security and deployment configs live in specific locations. Understanding FHS helps secure containerized applications."
+    },
+    "instruction": "Explore the filesystem:\n1. Run `cd /` to go to root\n2. Run `ls -l` to see top-level directories\n3. Briefly explore each major directory:\n   - `ls /etc` (configuration files)\n   - `ls /var/log` (system logs)\n   - `ls /home` (user homes)\n   - `ls /usr/bin` (system commands)\n4. Don't modify anything - just observe",
+    "command_hint": "cd / && ls -l",
+    "filesystem_paths": [
+      {
+        "path": "/",
+        "purpose": "Root directory - the top of the filesystem tree",
+        "security_significance": "Everything is under /. Compromising root access = compromising everything.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc",
+        "purpose": "System-wide configuration files",
+        "security_significance": "Contains passwd, shadow, ssh configs - most critical configurations",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log",
+        "purpose": "System and application log files",
+        "security_significance": "Forensic evidence lives here. Attackers may try to delete or modify logs.",
+        "is_critical": true
+      },
+      {
+        "path": "/home",
+        "purpose": "User home directories",
+        "security_significance": "Personal data, SSH keys, application configs - high-value target",
+        "is_critical": true
+      },
+      {
+        "path": "/tmp",
+        "purpose": "Temporary files (cleaned at reboot)",
+        "security_significance": "Often used by attackers to stage malware - world-writable by default",
+        "is_critical": true
+      },
+      {
+        "path": "/usr/bin",
+        "purpose": "User commands (most system binaries)",
+        "security_significance": "Tampered binaries here = compromised system. Verify with package manager.",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Each directory has specific permissions for security reasons",
+      "Knowing the FHS means knowing where attackers hide and where evidence lives",
+      "Some directories (/tmp, /dev/shm) are common malware staging areas",
+      "Read-only directories (/usr) shouldn't be modified - changes indicate compromise"
+    ],
+    "common_mistakes": [
+      "Confusing /bin (essential) with /usr/bin (most commands)",
+      "Putting user files in system directories (should be in /home)",
+      "Not understanding /var/log is critical for forensics",
+      "Treating /tmp as 'safe' - it's world-accessible by default"
+    ],
+    "industry_standards": [
+      "Filesystem Hierarchy Standard (FHS) 3.0 - The standard Linux directory structure",
+      "CIS Benchmark Section 1: System filesystem configuration",
+      "NIST 800-53 SI-7: Software, Firmware, and Information Integrity - protect /usr and /etc"
+    ],
+    "verification_command": "ls / && echo '---' && cat /etc/os-release | head -5",
+    "expected_output": "List of top-level directories including bin, boot, etc, home, root, tmp, usr, var",
+    "hints": [
+      "Use `tree -L 1 /` if available for a visual view",
+      "The directories at root level rarely change - learn them once, use forever",
+      "/proc and /sys are virtual filesystems - they don't exist on disk"
+    ],
+    "next_steps": [
+      "Task 004: Understand absolute vs relative paths",
+      "Task 008: Explore /etc - the configuration center",
+      "Task 020: Investigate /var/log for security events"
+    ],
+    "difficulty": 1,
+    "time_goal_minutes": 5,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_002"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL has full Linux filesystem at /. Windows drives are mounted at /mnt/c, /mnt/d, etc. Don't confuse the two systems."
+  },
+  {
+    "task_id": "foundation_004",
+    "concept_id": "filesystem_navigation",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 4,
+    "title": "Absolute vs Relative Paths",
+    "what": "Practice using both absolute paths (starting with /) and relative paths (from current location). Understand when to use each and why this distinction matters for security.",
+    "why": "Path confusion causes security incidents. Scripts that use relative paths can be exploited if run from the wrong directory. Absolute paths are explicit and safer for security-sensitive operations. Understanding paths prevents 'works on my machine' problems.",
+    "when": "When writing scripts (always use absolute paths for security). When configuring services (paths in config files). When debugging path-related errors. When investigating how attackers might exploit path manipulation. When setting up cron jobs (which run from specific directories).",
+    "core_principle": "Explicit Specification - Ambiguity is the enemy of security. Always know exactly which file you're referring to.",
+    "career_relevance": {
+      "cloud_security": "Cloud IAM policies, S3 paths, and resource ARNs are all absolute - same mental model. Understanding path specificity is universal.",
+      "security_engineer": "Path traversal attacks (../etc/passwd) exploit path confusion. Understanding paths defends against these attacks.",
+      "devsecops": "CI/CD scripts MUST use absolute paths. Relative paths in pipelines lead to security vulnerabilities and unpredictable behavior."
+    },
+    "instruction": "Practice both path types:\n1. Run `cd /tmp` (absolute path)\n2. Run `cd ../var/log` (relative path - goes up then down)\n3. Run `pwd` - you're now in /var/log\n4. Run `cd /etc` (absolute - jumps anywhere)\n5. Run `ls .` (current directory) vs `ls ./` (same thing)\n6. Run `ls ../` (parent directory) vs `ls /` (root)",
+    "command_hint": "cd /tmp && pwd && cd ../var/log && pwd && cd /etc && pwd",
+    "filesystem_paths": [
+      {
+        "path": ".",
+        "purpose": "Represents the current directory",
+        "security_significance": "Scripts using . can be hijacked - always check what . actually is",
+        "is_critical": false
+      },
+      {
+        "path": "..",
+        "purpose": "Represents the parent directory",
+        "security_significance": "Path traversal attacks use ../../../etc/passwd to escape directories",
+        "is_critical": true
+      },
+      {
+        "path": "/",
+        "purpose": "Root - top of filesystem (absolute path start)",
+        "security_significance": "Absolute paths from / leave no ambiguity",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "Relative paths in scripts can be exploited via working directory manipulation",
+      "Path traversal vulnerabilities (../) bypass directory restrictions",
+      "Symbolic links can make relative paths point unexpected places",
+      "PATH environment variable order affects which command runs (security risk)"
+    ],
+    "common_mistakes": [
+      "Using relative paths in production scripts",
+      "Assuming the working directory is what you expect",
+      "Not validating user input that becomes a path (path traversal vuln)",
+      "Forgetting that ~ is relative to user (different for sudo vs user)"
+    ],
+    "industry_standards": [
+      "OWASP A01:2021 - Broken Access Control includes path traversal",
+      "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')",
+      "NIST 800-53 SI-10: Input Validation - validate paths"
+    ],
+    "verification_command": "pwd && cd / && pwd && cd ~ && pwd",
+    "expected_output": "Three different paths shown - your current dir, /, and your home",
+    "hints": [
+      "Absolute paths ALWAYS start with /",
+      "Use `cd -` to go back to previous directory",
+      "Use `realpath` command to resolve any path to absolute form"
+    ],
+    "next_steps": [
+      "Task 005: File permissions basics",
+      "Task 015: Find command - searching with paths",
+      "Task 050: Path traversal attack prevention"
+    ],
+    "difficulty": 1,
+    "time_goal_minutes": 4,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_003"],
+    "wsl_compatible": true,
+    "wsl_notes": "In WSL, /mnt/c/ is your Windows C: drive. Paths work the same way, but be careful crossing between Linux and Windows filesystems."
+  },
+  {
+    "task_id": "foundation_005",
+    "concept_id": "file_permissions",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 5,
+    "title": "Read and Understand File Permissions",
+    "what": "Learn to read the permission string in `ls -l` output. Understand the three permission sets (owner, group, others) and what r/w/x mean for files vs directories.",
+    "why": "File permissions are the foundation of Linux security. Misconfigured permissions cause most Linux security incidents. World-writable files allow anyone to modify them. World-readable sensitive files leak data. Understanding permissions = understanding access control.",
+    "when": "When investigating security issues. When auditing system configurations. When setting up new services. When sharing files between users. When debugging 'permission denied' errors. EVERY time you create a file in a security context.",
+    "core_principle": "Discretionary Access Control - The owner controls access. Default permissions matter. Least privilege starts here.",
+    "career_relevance": {
+      "cloud_security": "AWS S3 bucket policies, Azure blob ACLs - same concept (who can read/write/execute). Linux permissions are the foundation of cloud IAM thinking.",
+      "security_engineer": "Audit tools check for overly permissive files. CIS benchmarks specify exact permissions. This skill is daily work.",
+      "devsecops": "Container security contexts, Kubernetes pod security policies - all use the same rwx model. Master it in Linux first."
+    },
+    "instruction": "Examine permissions:\n1. Run `ls -l /etc/passwd` - note the permission string\n2. Run `ls -l /etc/shadow` - compare permissions (different!)\n3. Run `ls -ld /tmp` - notice the t at the end (sticky bit)\n4. Run `ls -l /usr/bin/sudo` - notice the s (setuid)\n5. Analyze: Why are /etc/passwd and /etc/shadow permissions different?",
+    "command_hint": "ls -l /etc/passwd /etc/shadow",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "User account information (no passwords)",
+        "security_significance": "World-readable BY DESIGN - many programs need to look up users. But never write-able by non-root.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Encrypted user passwords",
+        "security_significance": "MUST be readable only by root. World-readable = passwords exposed for cracking.",
+        "is_critical": true
+      },
+      {
+        "path": "/tmp",
+        "purpose": "Temporary files with sticky bit",
+        "security_significance": "World-writable but sticky bit means users can only delete their own files",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "World-writable files (-rw-rw-rw-) allow anyone to modify them",
+      "Setuid binaries (-rwsr-xr-x) run with owner privileges - powerful but risky",
+      "Sticky bit on directories (drwxrwxrwt) prevents users deleting others' files",
+      "Sensitive files like /etc/shadow must have restrictive permissions (640)"
+    ],
+    "common_mistakes": [
+      "Confusing 'rw' (numeric 6) with 'rwx' (numeric 7)",
+      "Not understanding directory permissions are different (x means 'can enter')",
+      "Setting 777 (world rwx) for convenience - massive security risk",
+      "Ignoring the difference between owner, group, and others"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 6.1.2: Ensure permissions on /etc/passwd are configured (644)",
+      "CIS Benchmark 6.1.3: Ensure permissions on /etc/shadow are configured (640 or stricter)",
+      "NIST 800-53 AC-3: Access Enforcement - file permissions implement this"
+    ],
+    "verification_command": "ls -l /etc/passwd /etc/shadow /tmp",
+    "expected_output": "/etc/passwd: -rw-r--r-- (644), /etc/shadow: -rw-r----- (640) or stricter, /tmp: drwxrwxrwt (1777)",
+    "hints": [
+      "Format: [type][owner-rwx][group-rwx][others-rwx]",
+      "r=4, w=2, x=1 - add them up (rwx=7, rw-=6, r--=4)",
+      "First character: - file, d directory, l symlink, c character device"
+    ],
+    "next_steps": [
+      "Task 006: Change file permissions with chmod",
+      "Task 007: Change ownership with chown",
+      "Task 045: Advanced permissions - ACLs and SUID"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 5,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_003"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL permissions for Windows files (/mnt/c) may show unusual values - that's normal as Windows uses ACLs, not Unix permissions."
+  },
+  {
+    "task_id": "foundation_006",
+    "concept_id": "file_permissions",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 6,
+    "title": "Change File Permissions with chmod",
+    "what": "Use `chmod` to modify file permissions. Practice both symbolic (u+x, g-w) and numeric (755, 644) notation. Apply correct permissions to a test file.",
+    "why": "Setting correct permissions is daily security work. Too permissive = security risk. Too restrictive = service breaks. Knowing chmod fluently means you can quickly apply least privilege principles. This is one of the most-used commands in Linux administration.",
+    "when": "Creating new files that need specific access. Securing scripts (must be executable but not writable). Locking down sensitive configs. Fixing CIS benchmark violations. Setting up service files. Implementing security audit recommendations.",
+    "core_principle": "Least Privilege - Grant minimum permissions needed. Default to restrictive, open up only when necessary.",
+    "career_relevance": {
+      "cloud_security": "Setting S3 bucket policies, IAM permissions - same mindset of explicit access. Cloud teams audit permissions constantly.",
+      "security_engineer": "Hardening scripts use chmod extensively. Compliance fixes often boil down to 'chmod 600 this file'. Bread and butter.",
+      "devsecops": "Dockerfiles use chmod to set correct permissions in containers. Pipeline scripts need correct executable permissions."
+    },
+    "instruction": "Practice chmod:\n1. Create a test file: `touch ~/test_file.txt`\n2. Check current permissions: `ls -l ~/test_file.txt`\n3. Make it private (owner only): `chmod 600 ~/test_file.txt`\n4. Verify: `ls -l ~/test_file.txt`\n5. Create a script: `echo '#!/bin/bash\\necho hello' > ~/test_script.sh`\n6. Make it executable: `chmod 700 ~/test_script.sh`\n7. Run it: `~/test_script.sh`",
+    "command_hint": "chmod 600 ~/test_file.txt && ls -l ~/test_file.txt",
+    "filesystem_paths": [
+      {
+        "path": "~/test_file.txt",
+        "purpose": "Test file in your home directory",
+        "security_significance": "Practice safe modifications in your own space, never on system files first",
+        "is_critical": false
+      },
+      {
+        "path": "~/.ssh/",
+        "purpose": "SSH directory (real-world chmod target)",
+        "security_significance": "Must be 700. SSH refuses to use keys with looser permissions - security feature.",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/authorized_keys",
+        "purpose": "SSH authorized keys (real-world chmod target)",
+        "security_significance": "Must be 600. Anyone who can write this file can give themselves SSH access.",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "chmod 777 is almost never correct - massive security risk",
+      "Scripts need execute (x) but should not be world-writable",
+      "Sensitive files (keys, configs) should be 600 (owner read/write only)",
+      "Directories need execute bit to be 'enter-able' - common confusion"
+    ],
+    "common_mistakes": [
+      "Using chmod 777 to 'fix' permission errors (wrong solution!)",
+      "Forgetting that directories need 'x' to enter them",
+      "Not understanding symbolic vs numeric notation",
+      "Changing permissions recursively when not intended (-R flag dangerous)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.1.2: Ensure permissions on /etc/crontab are configured (600)",
+      "CIS Benchmark 6.1: Set proper file permissions on system files",
+      "OpenSSH requires authorized_keys to be 600 or 644 - enforces security"
+    ],
+    "verification_command": "stat -c '%a %n' ~/test_file.txt",
+    "expected_output": "600 /home/[username]/test_file.txt",
+    "hints": [
+      "Numeric: chmod [owner][group][others] - each digit 0-7",
+      "Symbolic: chmod u+x (user add execute), g-w (group remove write), o= (others clear all)",
+      "Common patterns: 600 (private file), 644 (public read), 700 (private dir), 755 (public dir/script)"
+    ],
+    "next_steps": [
+      "Task 007: Change file ownership with chown",
+      "Task 008: Set up SSH key permissions correctly",
+      "Task 025: Apply CIS benchmark file permissions"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 5,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_005"],
+    "wsl_compatible": true,
+    "wsl_notes": "chmod works normally in WSL Linux filesystem. Be cautious with Windows-mounted directories where permission semantics differ."
+  },
+  {
+    "task_id": "foundation_007",
+    "concept_id": "file_ownership",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 7,
+    "title": "File Ownership with chown",
+    "what": "Use `chown` to change file ownership (user and group). Understand the relationship between users, groups, and file ownership. Practice changing ownership safely.",
+    "why": "Ownership determines who 'controls' a file. Wrong ownership = permission problems or security holes. Service files owned by wrong user = service compromise. Understanding ownership is fundamental to multi-user security and service isolation.",
+    "when": "Setting up new services (web server files need correct owner). After file transfers (preserving or changing ownership). When fixing 'permission denied' errors. During security hardening. When investigating compromised files.",
+    "core_principle": "Accountability - Every file has an owner. Ownership = responsibility. Audit trails depend on accurate ownership.",
+    "career_relevance": {
+      "cloud_security": "AWS resources have owners (tags, IAM policies). Same accountability principle. Auditing cloud resources = checking 'who owns this'.",
+      "security_engineer": "Incident response: 'who owns this file?' is fundamental question. Forensics depends on ownership data.",
+      "devsecops": "Container processes run as specific users. Volume mounts need correct ownership. Pipeline-created files need proper ownership."
+    },
+    "instruction": "Practice ownership management:\n1. Create a test file: `touch ~/owner_test.txt`\n2. Check ownership: `ls -l ~/owner_test.txt`\n3. Check your current user: `whoami` and `id`\n4. Note the owner is YOUR user\n5. Try to chown to root (will need sudo): `sudo chown root:root ~/owner_test.txt`\n6. Verify: `ls -l ~/owner_test.txt`\n7. Change back: `sudo chown $USER:$USER ~/owner_test.txt`",
+    "command_hint": "sudo chown root:root ~/owner_test.txt && ls -l ~/owner_test.txt",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Defines all users on the system",
+        "security_significance": "Maps usernames to UIDs. UID 0 = root. Owner of file determined by UID.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/group",
+        "purpose": "Defines all groups on the system",
+        "security_significance": "Groups enable shared file access without individual user permissions",
+        "is_critical": true
+      },
+      {
+        "path": "/var/www/html",
+        "purpose": "Web server document root (real-world chown target)",
+        "security_significance": "Often owned by www-data or apache user. Wrong ownership = web server can't serve files OR security risk.",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Files owned by root and writable by others = privilege escalation risk",
+      "Service files must be owned by service user, not root or your user",
+      "World-readable files owned by sensitive users may leak data",
+      "Attackers create files owned by themselves to maintain access"
+    ],
+    "common_mistakes": [
+      "Using chown without sudo (fails silently sometimes)",
+      "Confusing chown user vs chown user:group syntax",
+      "Recursively changing ownership (-R) without thinking",
+      "Not understanding numeric UIDs (1000, 1001) vs usernames"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 6.1.10: Ensure no world-writable files exist",
+      "CIS Benchmark 6.1.11: Ensure no unowned files or directories exist",
+      "NIST 800-53 AC-3: Access Enforcement - ownership defines who can do what"
+    ],
+    "verification_command": "ls -l ~/owner_test.txt",
+    "expected_output": "File showing your username as owner after the test",
+    "hints": [
+      "Syntax: chown [user]:[group] [file] or just chown [user] [file]",
+      "Use chown -R for recursive (BE CAREFUL!)",
+      "Numeric IDs work too: chown 1000:1000 file (same as username if UID=1000)"
+    ],
+    "next_steps": [
+      "Task 008: Set up SSH key permissions correctly",
+      "Task 014: Create users and groups",
+      "Task 030: Service account security"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 5,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_006"],
+    "wsl_compatible": true,
+    "wsl_notes": "chown works in WSL Linux filesystem. For Windows-mounted files (/mnt/c), ownership concepts don't apply the same way."
+  },
+  {
+    "task_id": "foundation_008",
+    "concept_id": "configuration_directory",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 8,
+    "title": "Explore /etc - The Configuration Center",
+    "what": "Deeply explore the /etc directory - the heart of Linux system configuration. Identify the most security-critical configuration files and understand their roles.",
+    "why": "/etc is where security configurations live. Knowing its structure means knowing how systems are configured and where to look during security audits. Every security professional reads /etc files daily. This is your security 'home base' on any Linux system.",
+    "when": "Every security audit starts in /etc. Every system hardening involves /etc. Every incident investigation checks /etc for tampering. Every service configuration is in /etc. THIS IS THE DIRECTORY YOU LIVE IN.",
+    "core_principle": "Configuration as Code - System behavior is defined by /etc. Securing /etc = securing system behavior.",
+    "career_relevance": {
+      "cloud_security": "Cloud-init scripts, instance configurations, security policies - all configuration. /etc thinking applies to cloud config management.",
+      "security_engineer": "You'll spend 50% of your career in /etc. Every hardening, audit, and incident touches /etc files.",
+      "devsecops": "Configuration management (Ansible, Puppet) primarily modifies /etc. Container configs follow same patterns."
+    },
+    "instruction": "Tour the configuration directory:\n1. `cd /etc`\n2. `ls -la | head -30` - see top entries\n3. Examine these critical files (just look, don't modify):\n   - `cat /etc/os-release` - what system is this?\n   - `cat /etc/passwd | head -5` - users (note structure)\n   - `ls -l /etc/shadow` - permissions tell a story\n   - `cat /etc/hostname` - what's this system called?\n   - `ls /etc/ssh/` - SSH configuration\n4. Note: most files end in .conf or have descriptive names",
+    "command_hint": "cd /etc && ls | wc -l && ls -la | head -20",
+    "filesystem_paths": [
+      {
+        "path": "/etc",
+        "purpose": "System-wide configuration directory",
+        "security_significance": "The 'control center' of Linux. Compromised /etc = compromised system.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/passwd",
+        "purpose": "User account information (username, UID, GID, home, shell)",
+        "security_significance": "World-readable by design, but write-protected. Modifications indicate compromise.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Encrypted passwords and password aging info",
+        "security_significance": "Root-readable only. Leaked shadow = offline password cracking.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "SSH server configuration",
+        "security_significance": "Controls remote access security. Wrong settings = system compromise risk.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Defines who can run sudo commands",
+        "security_significance": "Privilege escalation control. Misconfiguration = privilege escalation vulnerability.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/hosts",
+        "purpose": "Static hostname-to-IP mappings",
+        "security_significance": "Can be modified for DNS hijacking attacks",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "/etc must be writable only by root - violations indicate compromise",
+      "Backup /etc regularly - corrupted configs can lock you out",
+      "Monitor /etc for changes - file integrity monitoring focuses here",
+      "Read /etc carefully before modifying - small typos cause major issues"
+    ],
+    "common_mistakes": [
+      "Editing /etc files without backup first",
+      "Modifying /etc/passwd directly (use useradd/usermod instead)",
+      "Not understanding which /etc files are security-critical",
+      "Granting write access to /etc files to non-root users"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 1: Initial Setup - many /etc configurations",
+      "CIS Benchmark Section 5: Access, Authentication, and Authorization - heavy /etc focus",
+      "NIST 800-53 CM-6: Configuration Settings - /etc is where this lives"
+    ],
+    "verification_command": "ls /etc | wc -l && cat /etc/os-release | head -3",
+    "expected_output": "Number of files in /etc (typically 100-300), plus your OS info",
+    "hints": [
+      "Use `file /etc/somefile` to check if it's text or binary",
+      "Most /etc files are text - you can read them with `cat` or `less`",
+      "Look for `.d` directories (like /etc/cron.d) - they contain modular configs"
+    ],
+    "next_steps": [
+      "Task 009: Read system information files",
+      "Task 020: Investigate /var/log",
+      "Task 035: SSH configuration deep dive"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 7,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_003"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL has its own /etc. It's separate from any Windows configuration. Changes here only affect your WSL Linux environment."
+  },
+  {
+    "task_id": "foundation_009",
+    "concept_id": "system_information",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 9,
+    "title": "Identify Your System - OS, Kernel, Hardware",
+    "what": "Gather essential system information: OS version, kernel version, hostname, hardware details, and uptime. Use the right command for each type of information.",
+    "why": "Before securing or troubleshooting a system, you must KNOW the system. Different OS versions have different vulnerabilities. Different kernels support different features. This is information-gathering 101 - the first step of any security assessment.",
+    "when": "Starting a new security assessment. Before applying security patches. When researching CVEs (need exact version). When troubleshooting kernel-related issues. During incident response (what's the attack surface?). When documenting infrastructure.",
+    "core_principle": "Know Your Asset - You cannot protect what you don't understand. Information gathering precedes protection.",
+    "career_relevance": {
+      "cloud_security": "Cloud asset inventory starts with these same commands. AMI versions, kernel versions, OS distributions - all assessment data.",
+      "security_engineer": "Vulnerability scanning matches your software versions against CVE databases. Wrong version info = missed vulnerabilities.",
+      "devsecops": "CI/CD pipelines pin specific versions. Container base images must be tracked. Same information gathering, automated."
+    },
+    "instruction": "Gather system information:\n1. OS info: `cat /etc/os-release`\n2. Kernel version: `uname -a`\n3. Hostname: `hostname` and `hostnamectl` (if available)\n4. CPU info: `cat /proc/cpuinfo | head -20`\n5. Memory: `free -h`\n6. Disk space: `df -h`\n7. Uptime: `uptime`\n8. Logged in users: `who`\n\nCreate a mental profile of YOUR system.",
+    "command_hint": "cat /etc/os-release && uname -a && hostname",
+    "filesystem_paths": [
+      {
+        "path": "/etc/os-release",
+        "purpose": "Standard file for OS identification (distro, version)",
+        "security_significance": "First place vulnerability scanners check. Determines applicable CVEs.",
+        "is_critical": false
+      },
+      {
+        "path": "/proc/version",
+        "purpose": "Kernel version info (virtual file from /proc)",
+        "security_significance": "Kernel vulnerabilities are critical - tracking version essential",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/cpuinfo",
+        "purpose": "CPU information (virtual file)",
+        "security_significance": "Some CVEs (Spectre, Meltdown) are CPU-specific",
+        "is_critical": false
+      },
+      {
+        "path": "/etc/hostname",
+        "purpose": "System hostname",
+        "security_significance": "Identifies system in logs - critical for forensics across multiple hosts",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "Outdated OS versions have unpatched vulnerabilities (check CVE databases)",
+      "Kernel version determines kernel-level vulnerabilities (very serious)",
+      "System info disclosure attacks - hide unnecessary info from external sources",
+      "Hostname conventions can reveal infrastructure (security-by-obscurity, but still useful)"
+    ],
+    "common_mistakes": [
+      "Assuming you know the OS without checking",
+      "Using outdated commands (like `lsb_release` instead of /etc/os-release)",
+      "Confusing kernel version with OS version",
+      "Not documenting system info before changes"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 1.1.1: Verify the OS version is supported",
+      "NIST 800-53 CM-8: System Component Inventory",
+      "PCI-DSS Requirement 2.4: Maintain inventory of components"
+    ],
+    "verification_command": "cat /etc/os-release | grep PRETTY_NAME && uname -r",
+    "expected_output": "Your OS name and kernel version",
+    "hints": [
+      "`uname -a` shows everything; `uname -r` just kernel version",
+      "`/etc/os-release` is the modern standard, works on most distros",
+      "For older systems, also try `/etc/issue` or `lsb_release -a`"
+    ],
+    "next_steps": [
+      "Task 010: Process viewing - what's running?",
+      "Task 022: Package management - what's installed?",
+      "Task 040: Vulnerability assessment basics"
+    ],
+    "difficulty": 1,
+    "time_goal_minutes": 4,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_003"],
+    "wsl_compatible": true,
+    "wsl_notes": "In WSL, you'll see your specific Linux distribution (Ubuntu, Debian, etc.) and a WSL-specific kernel. The kernel is shared across all WSL distributions on your machine."
+  },
+  {
+    "task_id": "foundation_010",
+    "concept_id": "process_management",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 10,
+    "title": "View Running Processes",
+    "what": "Use `ps` and `top` to view running processes. Understand process IDs (PIDs), parent processes, and what each process is doing. Identify which user owns each process.",
+    "why": "Every action on a Linux system is a process. Malware is a process. Services are processes. User activities are processes. Knowing what's running and who owns it is the foundation of system understanding and threat detection.",
+    "when": "Investigating suspicious behavior (what's running?). Performance troubleshooting. Identifying compromised processes. Killing runaway processes. Auditing what services are active. Real-time incident response.",
+    "core_principle": "Process Awareness - The system is a collection of processes. Understanding processes = understanding system state.",
+    "career_relevance": {
+      "cloud_security": "Container security: containers are processes. Understanding Linux processes = understanding container isolation. Cloud security agents are processes.",
+      "security_engineer": "Threat hunting begins with process analysis. Suspicious processes are the most direct indicator of compromise. Daily activity.",
+      "devsecops": "Application monitoring, performance debugging, security tools - all rely on understanding processes. Pipeline tools spawn processes."
+    },
+    "instruction": "Explore processes:\n1. Quick list: `ps` (shows YOUR shell processes)\n2. Full list: `ps aux` (all users, all processes, BSD format)\n3. With tree: `ps auxf` or `pstree`\n4. Interactive: `top` (press q to quit)\n5. Find specific: `ps aux | grep ssh`\n6. Note: each process has PID, USER, command, %CPU, %MEM",
+    "command_hint": "ps aux | head -20",
+    "filesystem_paths": [
+      {
+        "path": "/proc/",
+        "purpose": "Virtual filesystem - one directory per running process",
+        "security_significance": "Every process exposes its data here. Forensic goldmine.",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/[PID]/",
+        "purpose": "Information about specific process",
+        "security_significance": "Contains cmdline (how started), environ (env vars), fd/ (open files)",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/[PID]/cmdline",
+        "purpose": "Exact command line of process",
+        "security_significance": "Reveals how malware was invoked, including arguments",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Suspicious processes (unknown names, unusual users) indicate compromise",
+      "Processes running as root with network connections need scrutiny",
+      "Hidden processes (using rootkits) try to evade `ps` - cross-check with /proc",
+      "Process names can be spoofed - check actual binary with /proc/[PID]/exe"
+    ],
+    "common_mistakes": [
+      "Confusing `ps` (snapshot) with `top` (live view)",
+      "Killing wrong PID (always verify first)",
+      "Missing processes by using wrong ps flags",
+      "Not checking process owner (USER column reveals a lot)"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1057: Process Discovery (attackers use ps too)",
+      "CIS Benchmark: Ensure running services are documented",
+      "NIST 800-92: Guide to Computer Security Log Management - process logs"
+    ],
+    "verification_command": "ps aux | wc -l",
+    "expected_output": "Number of running processes (typically 100-300+)",
+    "hints": [
+      "`ps aux` is the most useful format - memorize these flags",
+      "`top` is interactive - press 'h' for help, 'q' to quit",
+      "Use `htop` if available - much nicer interactive view"
+    ],
+    "next_steps": [
+      "Task 011: Filter and search processes",
+      "Task 012: Process management - kill, signals",
+      "Task 026: Investigate suspicious processes"
+    ],
+    "difficulty": 1,
+    "time_goal_minutes": 5,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_003"],
+    "wsl_compatible": true,
+    "wsl_notes": "Process listing works fully in WSL. Note: WSL2 uses a real Linux kernel, so processes are real Linux processes."
+  }
+]

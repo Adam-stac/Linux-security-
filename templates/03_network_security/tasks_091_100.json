@@ -1,0 +1,768 @@
+[
+  {
+    "task_id": "netsec_091",
+    "concept_id": "network_segmentation",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 91,
+    "title": "Network Segmentation Concepts",
+    "what": "Understand network segmentation: dividing a network into isolated zones so a compromise in one zone cannot freely reach others. Learn how host firewalls, routing, and binding addresses combine to enforce segmentation.",
+    "why": "Flat networks let an attacker who breaches one host reach everything. Segmentation contains the blast radius - it is the difference between an incident and a catastrophe. It is also the conceptual foundation of cloud network design.",
+    "when": "Designing any non-trivial network. Containing lateral movement. Meeting compliance (PCI-DSS mandates segmentation of cardholder data environments). Architecting cloud VPCs and subnets. Reviewing an existing network's blast radius.",
+    "core_principle": "Contain the Blast Radius - Assume one host will be compromised. Segmentation decides whether that is a contained incident or a network-wide breach.",
+    "career_relevance": {
+      "cloud_security": "VPCs, subnets, security groups, and NACLs are segmentation - this concept IS cloud network architecture.",
+      "security_engineer": "Reviewing and improving segmentation is core architecture work; lateral-movement containment is a constant goal.",
+      "devsecops": "Container network policies and service mesh segmentation apply the same blast-radius thinking at the workload level."
+    },
+    "instruction": "Explore segmentation thinking (mostly conceptual + inspection):\n1. See your host's view of the network - what is it directly connected to: `ip route && ip -br addr`\n2. Understand zones conceptually: a typical design has DMZ (internet-facing), application tier, and data tier - each isolated, with controlled paths between\n3. Inspect how a host enforces its own micro-segment: `sudo iptables -L -n -v 2>/dev/null | head -15` (firewall rules ARE segmentation at the host level)\n4. Binding addresses as segmentation: `ss -tln` - a service on 127.0.0.1 is segmented to the host; on 0.0.0.0 it is not\n5. Routing as a control: a host with no route to a network cannot reach it - `ip route` shows what is reachable\n6. Reflect on a scenario: if THIS host were compromised, what could the attacker reach? List the directly-connected networks and the services those allow\n7. Map the ideal vs actual: where would you add a boundary to shrink the blast radius?",
+    "command_hint": "ip route && ss -tln && sudo iptables -L -n 2>/dev/null | head -15",
+    "filesystem_paths": [
+      {
+        "path": "/proc/sys/net/ipv4/ip_forward",
+        "purpose": "Controls whether the host routes traffic between networks",
+        "security_significance": "A host with forwarding enabled can bridge segments - a segmentation risk if unintended",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sysctl.conf",
+        "purpose": "Where ip_forward and related routing controls are made persistent",
+        "security_significance": "Disabling forwarding here keeps a host from accidentally bridging network segments",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A flat network means one compromised host can reach every other host - no containment",
+      "Segmentation limits lateral movement: an attacker in the DMZ should not be able to reach the data tier",
+      "Host firewalls provide micro-segmentation even within a segment - defense in depth",
+      "Unintended IP forwarding can turn a host into a bridge between segments, quietly defeating the design",
+      "Binding services to localhost is segmentation at its smallest scale - the host itself"
+    ],
+    "common_mistakes": [
+      "Treating segmentation as purely a network-team concern and ignoring host-level controls",
+      "Leaving IP forwarding enabled on hosts that should not route",
+      "Designing segments but allowing overly broad paths between them (segmentation in name only)",
+      "Not thinking through the blast-radius question: 'if this host falls, what falls with it?'"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Firewall and network segmentation guidance",
+      "PCI-DSS Requirement 1.3: Segment the cardholder data environment",
+      "NIST 800-207: Zero Trust Architecture (segmentation as a foundation)",
+      "CIS Benchmark 3.2: Network parameter hardening including IP forwarding"
+    ],
+    "verification_command": "cat /proc/sys/net/ipv4/ip_forward",
+    "expected_output": "0 (forwarding disabled - the safe default for a non-router host) or 1 (enabled - justify it)",
+    "hints": [
+      "Segmentation operates at every level: network zones, subnets, host firewalls, even service binding addresses",
+      "Always ask the blast-radius question: if this host is compromised, what becomes reachable?",
+      "ip_forward should be 0 on hosts that are not deliberately routers",
+      "Host firewalls give you micro-segmentation even inside a single network segment"
+    ],
+    "next_steps": [
+      "Task 092: ufw and firewalld - the simpler front-ends",
+      "Task 093: Persisting and auditing firewall rules",
+      "Task 098: Network kernel hardening with sysctl"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_088", "netsec_090"],
+    "wsl_compatible": true,
+    "wsl_notes": "Routing and binding inspection works in WSL2. WSL2 sits behind a NAT with a single virtual network, so true multi-segment design is not testable here - but the blast-radius reasoning and host-level controls transfer directly to real networks and cloud VPCs."
+  },
+  {
+    "task_id": "netsec_092",
+    "concept_id": "firewall_frontends",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 92,
+    "title": "ufw and firewalld - The Simpler Front-Ends",
+    "what": "Use the high-level firewall front-ends: ufw (Debian/Ubuntu) and firewalld (RHEL/Fedora). Manage rules, defaults, and zones through their simplified interfaces while understanding they program the same netfilter core.",
+    "why": "Most real-world firewall management happens through ufw or firewalld, not raw iptables. They are less error-prone, support persistence natively, and firewalld's zones map cleanly to segmentation. Knowing both means you can manage firewalls on virtually any Linux distribution.",
+    "when": "Day-to-day firewall management on servers. Quickly adding or auditing rules. Working with zone-based designs. Setting up persistent firewall posture without hand-managing iptables. Onboarding to systems already using these tools.",
+    "core_principle": "Use the Right Abstraction - Raw iptables when you need precision; ufw or firewalld when you want clarity, persistence, and fewer mistakes. Both enforce the same default-deny goal.",
+    "career_relevance": {
+      "cloud_security": "firewalld zones mirror cloud security-group thinking; ufw is common on cloud Ubuntu instances - both are everyday cloud tools.",
+      "security_engineer": "Auditing and configuring ufw/firewalld is routine; recognising their generated rules during an assessment is essential.",
+      "devsecops": "Configuration management modules for ufw and firewalld are standard - you codify firewall posture through these front-ends."
+    },
+    "instruction": "Practice both front-ends (whichever your system has; both if available):\n\n**ufw (Debian/Ubuntu):**\n1. Status: `sudo ufw status verbose`\n2. Set safe defaults: `sudo ufw default deny incoming` and `sudo ufw default allow outgoing`\n3. Allow a service by name: `sudo ufw allow ssh` (ufw knows /etc/services)\n4. Allow by port: `sudo ufw allow 443/tcp`\n5. Allow from a specific source: `sudo ufw allow from 192.0.2.0/24 to any port 80`\n6. List numbered rules: `sudo ufw status numbered`\n7. Delete a rule: `sudo ufw delete <number>`\n\n**firewalld (RHEL/Fedora):**\n8. State and default zone: `sudo firewall-cmd --state && sudo firewall-cmd --get-default-zone`\n9. List the active zone's rules: `sudo firewall-cmd --list-all`\n10. Add a service: `sudo firewall-cmd --add-service=https` (runtime) then `--permanent` to persist\n11. Understand zones: each zone is a trust level with its own rules - interfaces are assigned to zones\n\n**Cleanup:** if you enabled ufw for practice and do not want it active: `sudo ufw disable`. For firewalld runtime-only changes, they revert on reload: `sudo firewall-cmd --reload`",
+    "command_hint": "sudo ufw status verbose 2>/dev/null || sudo firewall-cmd --list-all 2>/dev/null || echo 'install ufw or firewalld'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ufw/",
+        "purpose": "ufw configuration - default policies and rule definitions",
+        "security_significance": "Defines the persistent ufw posture; user.rules holds the active rule set",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/firewalld/",
+        "purpose": "firewalld zone and service definitions",
+        "security_significance": "Defines zones, their trust levels, and which services each permits - the persistent posture",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/firewalld/zones/",
+        "purpose": "Per-zone XML configuration files",
+        "security_significance": "Each zone file is a trust boundary definition - audit them to understand the segmentation model",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "ufw and firewalld persist rules natively - unlike raw iptables, your posture survives a reboot by default",
+      "firewalld zones map directly to trust levels - assigning the wrong interface to a trusting zone exposes the host",
+      "These front-ends still program netfilter - mixing them with hand-written iptables rules causes conflicts",
+      "firewalld distinguishes runtime vs permanent changes - a runtime-only change is lost on reload, a common surprise",
+      "Default policies still matter: 'default deny incoming' is the foundation; named allows are the exceptions"
+    ],
+    "common_mistakes": [
+      "Adding firewalld rules at runtime and forgetting --permanent, so they vanish on reload",
+      "Assigning an interface to a too-trusting firewalld zone",
+      "Mixing ufw/firewalld with raw iptables and creating conflicting or invisible rules",
+      "Enabling ufw without first setting sensible default policies",
+      "Assuming a rule is active when it was only added permanently but not reloaded (or vice versa)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 3.5: Ensure a host-based firewall is configured (ufw/firewalld/nftables)",
+      "NIST 800-41: Firewall policy guidance",
+      "PCI-DSS Requirement 1: Network security controls"
+    ],
+    "verification_command": "sudo ufw status 2>/dev/null | head -1 || sudo firewall-cmd --state 2>/dev/null || echo 'no front-end installed'",
+    "expected_output": "ufw status line or firewalld state - confirming which front-end is present and its state",
+    "hints": [
+      "ufw: default deny incoming + named allows is the standard safe baseline",
+      "firewalld: remember --permanent for persistence, then --reload to apply",
+      "firewalld zones = trust levels; check which interface is in which zone",
+      "Pick one front-end per host - never mix front-ends or hand-mix with raw iptables"
+    ],
+    "next_steps": [
+      "Task 093: Persisting and auditing firewall rules",
+      "Task 094: Medium review - firewall posture assessment",
+      "Task 098: Network kernel hardening with sysctl"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["netsec_088", "netsec_089", "netsec_090"],
+    "wsl_compatible": true,
+    "wsl_notes": "ufw is installable and usable in WSL2 (sudo apt install ufw); firewalld is less common on WSL but can be installed. Rules program netfilter normally, though WSL2's NAT limits their real inbound effect. The command fluency transfers directly to servers and cloud instances where these tools genuinely enforce posture."
+  },
+  {
+    "task_id": "netsec_093",
+    "concept_id": "firewall_persistence",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 93,
+    "title": "Persisting and Auditing Firewall Rules",
+    "what": "Save firewall rules so they survive reboot, and audit an existing rule set: read it critically, find gaps and over-permissive rules, and verify the live rules match the persisted ones.",
+    "why": "A firewall that vanishes on reboot is a firewall you cannot rely on - and a rule set nobody audits drifts into permissiveness. Persistence and auditing turn a firewall from a one-time action into a dependable, reviewable control.",
+    "when": "After building any firewall (persist it immediately). During security audits. Verifying that live rules match intended policy. Investigating why a host's firewall posture changed. Compliance reviews.",
+    "core_principle": "Persist and Verify - A control you cannot rely on across reboots, and cannot audit, is not really a control. Save it, then routinely check that what is running is what you intended.",
+    "career_relevance": {
+      "cloud_security": "Cloud firewall rules are declarative and persistent by nature - the audit discipline (does live match intended?) is identical and constant.",
+      "security_engineer": "Firewall rule audits are a standard, recurring deliverable - reading rule sets critically is core skill.",
+      "devsecops": "Firewall rules codified in configuration management ARE the persistence mechanism; auditing drift between code and live state is a key DevSecOps check."
+    },
+    "instruction": "Practice persistence and auditing:\n\n**Persistence:**\n1. iptables - dump current rules: `sudo iptables-save | head -20` (this output IS the savable rule set)\n2. iptables persistence path: on Debian/Ubuntu, iptables-persistent saves to /etc/iptables/rules.v4 (and rules.v6 for IPv6)\n3. ufw persists automatically - confirm: `sudo ufw status` survives reboot by design\n4. firewalld - the --permanent flag is the persistence mechanism\n5. The key check: live rules vs saved rules can DIFFER if someone made live changes without saving\n\n**Auditing an existing rule set:**\n6. Read the full filter table critically: `sudo iptables -L -n -v --line-numbers`\n7. Audit questions to ask of each rule:\n   - Is there a default-deny policy on INPUT?\n   - Is there an overly broad ACCEPT (e.g. accept all from 0.0.0.0/0)?\n   - Are there rules for services that no longer run?\n   - Is IPv6 covered? `sudo ip6tables -L -n 2>/dev/null | head -10`\n8. Check rule hit counts (the -v counters) - rules with zero packets may be obsolete or misordered\n9. Compare live to persisted: `sudo iptables-save > /tmp/live.rules && diff /tmp/live.rules /etc/iptables/rules.v4 2>/dev/null && echo 'live matches saved' || echo 'DRIFT or no saved file'`\n10. Cleanup: `rm -f /tmp/live.rules`\n\n**Summary:** in 3 sentences - is the firewall persistent, does live match saved, and what is the most over-permissive rule you found?",
+    "command_hint": "sudo iptables-save | head -20 && sudo iptables -L -n -v --line-numbers",
+    "filesystem_paths": [
+      {
+        "path": "/etc/iptables/rules.v4",
+        "purpose": "Persisted IPv4 rules loaded at boot by iptables-persistent",
+        "security_significance": "The authoritative boot-time firewall - must match the intended policy and the live rules",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/iptables/rules.v6",
+        "purpose": "Persisted IPv6 rules",
+        "security_significance": "Frequently neglected - an unaudited or empty rules.v6 leaves IPv6 unprotected",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ufw/user.rules",
+        "purpose": "ufw's persisted user-defined rules",
+        "security_significance": "The persistent ufw rule set - audit it as you would raw iptables rules",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Live rules and persisted rules drifting apart means the firewall after a reboot is not the firewall you think you have",
+      "Rules with zero hit counts may be obsolete (services gone) or misordered (never reached) - both are findings",
+      "An over-permissive ACCEPT from 0.0.0.0/0 can quietly negate the rest of the policy",
+      "Auditing IPv4 but never IPv6 leaves a wide-open parallel attack surface",
+      "An un-persisted firewall is one reboot away from being gone entirely"
+    ],
+    "common_mistakes": [
+      "Building a firewall and never saving it, so a reboot reverts the host to unprotected",
+      "Never comparing live rules to the persisted file (drift goes unnoticed)",
+      "Auditing IPv4 only and forgetting ip6tables entirely",
+      "Ignoring rule hit-count counters that reveal dead or unreachable rules",
+      "Reading a rule set as a list of allows without asking 'where is the default deny?'"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Firewall policy management and review",
+      "CIS Benchmark 3.5: Firewall rules persistence and review",
+      "PCI-DSS Requirement 1.2: Review firewall rule sets at least every six months"
+    ],
+    "verification_command": "sudo iptables-save 2>/dev/null | grep -c '^-' || echo 0",
+    "expected_output": "Count of rule lines in the current rule set - the body of what would be persisted",
+    "hints": [
+      "iptables-save dumps the live rules; that output is what gets persisted to /etc/iptables/rules.v4",
+      "Always diff live rules against the persisted file to catch drift",
+      "Rule audit questions: is there a default deny? any 0.0.0.0/0 ACCEPT? dead rules? IPv6 covered?",
+      "Zero-hit-count rules are clues - obsolete service or unreachable due to ordering"
+    ],
+    "next_steps": [
+      "Task 094: Medium review - firewall posture assessment",
+      "Task 095: Network-based incident investigation",
+      "Task 098: Network kernel hardening with sysctl"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["netsec_089", "netsec_090", "netsec_092"],
+    "wsl_compatible": true,
+    "wsl_notes": "iptables-save and rule auditing work in WSL2. The iptables-persistent boot mechanism does not apply the same way (WSL manages its own startup), and /etc/iptables/rules.v4 may not exist by default - that is expected. The auditing methodology and the live-vs-saved discipline transfer directly to real servers."
+  },
+  {
+    "task_id": "netsec_094",
+    "concept_id": "firewall_fundamentals",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 94,
+    "title": "Medium Review: Firewall Posture Assessment",
+    "what": "Review all firewall skills together - fundamentals, iptables, default-deny construction, front-ends, persistence - by conducting a complete firewall posture assessment of a system and reporting on it.",
+    "why": "Firewall knowledge is only useful assembled. Reviewing it as one integrated assessment - 6 tasks after first exposure - builds the ability to look at any system and quickly answer 'is this firewall any good?', which is exactly what audits and interviews demand.",
+    "when": "Firewall audits. Pre-deployment security reviews. Interview practicals ('assess this host's firewall'). Incident response (was the firewall a factor?). Verifying a hardened baseline.",
+    "core_principle": "Assess the Whole Posture - A firewall posture is the combination of default policy, rule correctness, persistence, and how it maps to actual exposure. Assess all of it, not just whether rules exist.",
+    "career_relevance": {
+      "cloud_security": "Assessing security-group posture across cloud resources is the identical skill - default policy, rule scope, drift.",
+      "security_engineer": "The firewall posture assessment is a standard deliverable; doing it holistically and fast is the mark of competence.",
+      "devsecops": "Reviewing the firewall posture codified across an estate - and catching drift - is core DevSecOps verification."
+    },
+    "instruction": "Conduct a complete firewall posture assessment:\n\n**1. What firewall is in use:**\n   - `which iptables nft ufw firewall-cmd 2>/dev/null` and `sudo ufw status 2>/dev/null || sudo firewall-cmd --state 2>/dev/null || echo 'raw iptables/nft only'`\n\n**2. Default policy - the foundation:**\n   - `sudo iptables -L -n 2>/dev/null | grep -i policy` - is INPUT default DROP or ACCEPT?\n   - A default-ACCEPT INPUT chain with a few DROP rules is a weak posture; default-DROP with explicit ACCEPTs is strong\n\n**3. Rule correctness:**\n   - `sudo iptables -L INPUT -n -v --line-numbers` - is loopback allowed? Is ESTABLISHED,RELATED allowed? Are only needed services allowed?\n   - Any 0.0.0.0/0 ACCEPT that is too broad?\n\n**4. Exposure mapping - does the firewall match reality:**\n   - `ss -tln` - list listening services, then check: is each one either firewalled off or deliberately allowed?\n   - Mismatch finding: a service listening on 0.0.0.0 that the firewall also allows broadly = real exposure\n\n**5. IPv6:**\n   - `sudo ip6tables -L -n 2>/dev/null | head -5` - is IPv6 protected at all, or wide open?\n\n**6. Persistence:**\n   - Will this survive reboot? Check for /etc/iptables/rules.v4, or ufw/firewalld which persist by design\n\n**The deliverable - write a firewall posture report:**\n```\nFIREWALL POSTURE ASSESSMENT\n1. Firewall in use: <tool>\n2. Default policy: <DROP/ACCEPT> on INPUT - <strong/weak>\n3. Rule correctness: <loopback? established? minimal allows? broad rules?>\n4. Exposure match: <do listening services align with firewall rules?>\n5. IPv6: <protected / unprotected>\n6. Persistence: <persistent / will be lost on reboot>\n7. RATING: <Strong/Adequate/Weak> + the single top fix\n```",
+    "command_hint": "sudo iptables -L -n -v 2>/dev/null | head -20 && ss -tln",
+    "filesystem_paths": [
+      {
+        "path": "/etc/iptables/rules.v4",
+        "purpose": "Persisted rules - check existence to judge persistence",
+        "security_significance": "Its presence (or absence) answers the persistence question in the assessment",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Ground truth for what is actually listening, to map against firewall rules",
+        "security_significance": "The exposure-match step depends on comparing real listeners to firewall allows",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Default policy is the headline: default-DROP INPUT is strong, default-ACCEPT is weak regardless of how many DROP rules follow",
+      "A firewall that does not match actual exposure is giving false assurance - listening services must be accounted for",
+      "Missing the loopback or ESTABLISHED,RELATED allow makes a default-deny firewall break legitimate traffic",
+      "An unprotected IPv6 stack is a complete bypass of an IPv4-only firewall",
+      "A non-persistent firewall provides protection only until the next reboot"
+    ],
+    "common_mistakes": [
+      "Checking that rules exist without checking the default policy (the most important single fact)",
+      "Not mapping firewall rules against actual listening services - assessing the firewall in isolation",
+      "Forgetting IPv6 entirely",
+      "Not determining whether the firewall persists across reboot",
+      "Producing observations without a clear rating and prioritized top fix"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Firewall policy assessment",
+      "CIS Benchmark Section 3.5: Host firewall configuration and review",
+      "PCI-DSS Requirement 1: Network security controls and their review"
+    ],
+    "verification_command": "sudo iptables -L INPUT -n 2>/dev/null | head -1",
+    "expected_output": "The INPUT chain header showing its default policy - the single most important fact in the assessment",
+    "hints": [
+      "Default policy first - DROP is strong, ACCEPT is weak no matter what rules follow",
+      "Always map firewall rules against ss -tln - the firewall must account for every listener",
+      "Check IPv6 (ip6tables) and persistence - both are common silent gaps",
+      "End with a rating and ONE top fix - the prioritized recommendation is the deliverable"
+    ],
+    "next_steps": [
+      "Task 095: Network-based incident investigation",
+      "Task 098: Network kernel hardening with sysctl",
+      "Task 105: SSH tunnelling and port forwarding"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "medium_review",
+    "prerequisites": ["netsec_088", "netsec_089", "netsec_090", "netsec_092", "netsec_093"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full firewall posture assessment works in WSL2, though the firewall itself has limited real effect behind WSL's NAT and persistence differs. The assessment methodology - default policy, rule correctness, exposure mapping, IPv6, persistence, rating - transfers directly to production servers and is exactly what you would do in an audit or interview."
+  },
+  {
+    "task_id": "netsec_095",
+    "concept_id": "network_incident_investigation",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 95,
+    "title": "Network-Based Incident Investigation",
+    "what": "Investigate a suspected network-based incident end to end: identify suspicious connections, trace them to processes, capture relevant traffic, and reconstruct what happened - combining ss, /proc, tcpdump, and logs.",
+    "why": "Network incidents - exfiltration, command-and-control, lateral movement - leave traces across connections, processes, and traffic. The skill is combining these sources into a coherent picture. This is the network half of incident response, and it is a constant in security work.",
+    "when": "Responding to alerts about suspicious network activity. Hunting for command-and-control or exfiltration. After IDS or monitoring flags a host. Reconstructing an incident timeline. Confirming or refuting a suspected compromise.",
+    "core_principle": "Correlate the Sources - No single tool tells the whole story. Connections, processes, captured traffic, and logs each hold a piece - the investigation is in correlating them.",
+    "career_relevance": {
+      "cloud_security": "Investigating a flagged cloud instance uses the same correlation - flow logs, process data, traffic - assembled into a picture.",
+      "security_engineer": "Network incident investigation is core security-operations work; the multi-source correlation method is the job.",
+      "devsecops": "Investigating a misbehaving or compromised pipeline component relies on the same network-investigation methodology."
+    },
+    "instruction": "Run a structured network incident investigation. Scenario: 'Monitoring flagged this host for unusual outbound traffic - investigate.'\n\n**Step 1 - Current connections:**\n1. All established connections: `ss -tnp state established 2>/dev/null`\n2. Group by remote IP - look for one IP talked to repeatedly: `ss -tn state established | awk '{print $5}' | cut -d: -f1 | sort | uniq -c | sort -rn`\n3. Look for connections to unusual ports or unknown addresses\n\n**Step 2 - Trace to processes:**\n4. For any suspicious connection, identify the owning process: `sudo ss -tnp state established 2>/dev/null` (note the PID)\n5. Investigate that process: `cat /proc/<PID>/cmdline | tr '\\0' ' '; echo` and `ls -la /proc/<PID>/exe`\n6. What else has that process opened: `sudo ls -la /proc/<PID>/fd/ 2>/dev/null`\n\n**Step 3 - Capture the traffic:**\n7. Capture traffic for a suspicious host: `sudo tcpdump -i any -c 20 -nA 'host <suspicious-ip>'` (is it encrypted? what protocol? what content?)\n\n**Step 4 - Check the logs:**\n8. Recent auth events: `sudo grep -E 'Accepted|Failed' /var/log/auth.log 2>/dev/null | tail -10`\n9. Recent system events around the time of interest: `sudo journalctl --since '1 hour ago' --no-pager 2>/dev/null | tail -20`\n\n**Step 5 - Reconstruct and report:**\n10. Build the timeline: what process, connecting where, since when, doing what, started by whom?\n11. Write a 4-sentence incident summary: what you found, whether it looks malicious, what evidence supports that, and the recommended next action\n\n(Note: on a clean practice system you may find nothing suspicious - that is a valid result. The skill is the methodology.)",
+    "command_hint": "sudo ss -tnp state established 2>/dev/null && ss -tn state established | awk '{print $5}' | cut -d: -f1 | sort | uniq -c | sort -rn",
+    "filesystem_paths": [
+      {
+        "path": "/proc/<PID>/cmdline",
+        "purpose": "The exact command line of a process behind a suspicious connection",
+        "security_significance": "Reveals how a potentially-malicious process was invoked - key evidence",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/<PID>/fd/",
+        "purpose": "Open file descriptors of the process - sockets, files, pipes",
+        "security_significance": "Shows everything the process is connected to or reading right now",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/<PID>/exe",
+        "purpose": "Symbolic link to the actual executable behind the process",
+        "security_significance": "Reveals the true binary even if the process name is spoofed - critical when names lie",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Authentication events to correlate with network activity",
+        "security_significance": "Ties network activity to logins - was the suspicious process started after a suspicious login?",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "An established connection to an unknown external IP can be command-and-control or exfiltration",
+      "A process name can be spoofed - /proc/<PID>/exe reveals the real binary",
+      "Captured traffic shows whether a connection is encrypted and what it actually carries - headers alone can mislead",
+      "Correlating connection start time with login events can reveal how an attacker got in and what they ran",
+      "Finding nothing is a valid, reportable outcome - but only if the methodology was thorough"
+    ],
+    "common_mistakes": [
+      "Spotting a suspicious connection but never tracing it to the owning process",
+      "Trusting the process name instead of checking /proc/<PID>/exe",
+      "Killing a suspicious process before capturing evidence (connection, traffic, process state)",
+      "Looking at network data in isolation and never correlating with auth and system logs",
+      "Not producing a written reconstruction - the timeline and summary are the deliverable"
+    ],
+    "industry_standards": [
+      "NIST 800-61: Computer Security Incident Handling Guide",
+      "NIST 800-86: Integrating Forensic Techniques into Incident Response",
+      "MITRE ATT&CK T1071 / T1041 / T1021: C2 / Exfiltration / Lateral Movement",
+      "SANS incident response and network forensics methodology"
+    ],
+    "verification_command": "ss -tn state established | wc -l",
+    "expected_output": "Count of established connections - the starting surface for the investigation",
+    "hints": [
+      "The method: connections -> trace to process -> capture traffic -> correlate with logs -> reconstruct",
+      "Always verify the real binary with /proc/<PID>/exe - process names lie",
+      "Preserve evidence before acting - capture before you kill",
+      "Finding nothing suspicious is a valid result; the rigor of the methodology is what matters"
+    ],
+    "next_steps": [
+      "Task 096: Detecting reconnaissance and scans",
+      "Task 097: Short review - network monitoring and analysis",
+      "Task 191: Incident response fundamentals (Phase 7)"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_082", "netsec_084", "netsec_085"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full investigation methodology works in WSL2 - ss, /proc, tcpdump, and journalctl all function. You will likely find only benign connections on a practice system, which is fine: the goal is internalising the correlation methodology, which transfers directly to real incident response on servers and cloud instances."
+  },
+  {
+    "task_id": "netsec_096",
+    "concept_id": "scan_detection",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 96,
+    "title": "Detecting Reconnaissance and Scans",
+    "what": "Detect network reconnaissance against a host: recognise the log and connection signatures of port scans, host sweeps, and probing, and understand how scan detection feeds alerting.",
+    "why": "Reconnaissance is the first phase of most intrusions - detecting it is early warning. A scan you notice is an attack you can prepare for or block before it becomes a breach. Defenders who can spot recon buy themselves time.",
+    "when": "Monitoring for early-stage attacks. Investigating whether a host is being targeted. Tuning detection rules. After a firewall logs unusual drops. Building situational awareness for an exposed host.",
+    "core_principle": "Recon Is the First Alarm - Scanning precedes attack. Detecting it turns the attacker's required first step into your early warning.",
+    "career_relevance": {
+      "cloud_security": "Cloud monitoring flags scanning against instances and load balancers - recognising the signatures is the same skill.",
+      "security_engineer": "Scan detection feeds SIEM rules and alerting; understanding the signatures is core detection-engineering knowledge.",
+      "devsecops": "Detecting probing against deployed services and pipeline endpoints is part of monitoring those deployments."
+    },
+    "instruction": "Learn to detect reconnaissance (you can generate a safe self-scan to study the signature):\n1. Understand the signatures of a scan:\n   - Many connection attempts from one source IP in a short time window\n   - Sequential or wide-ranging destination ports (port scan) or many destination hosts (host sweep)\n   - Connections that are immediately reset or never complete (SYN scans)\n   - A burst of firewall DROP log entries\n2. Generate a safe self-scan to study: in one shell run `sudo tcpdump -i any -nn 'tcp[tcpflags] & tcp-syn != 0' -c 50` and in another run `nmap 127.0.0.1` - watch the SYN burst\n3. Look at it from the connection side: during a scan, `ss -tan` shows many SYN-SENT / SYN-RECV / quickly-closing sockets\n4. Check firewall drop logging: if the firewall logs drops, scans appear as clustered DROP entries - `sudo grep -i 'DROP\\|denied' /var/log/syslog 2>/dev/null | tail -10` (may be empty if drop logging is not enabled)\n5. Check auth logs for credential probing that often follows a scan: `sudo grep -c 'Failed' /var/log/auth.log 2>/dev/null`\n6. Understand the count-based detection logic: 'more than N connection attempts from one IP within M seconds' is the core of most scan-detection rules (and of tools like fail2ban, covered later)\n7. Reflect: what would you alert on, and what threshold balances catching scans against false positives from normal traffic?",
+    "command_hint": "sudo tcpdump -i any -nn 'tcp[tcpflags] & tcp-syn != 0' -c 30",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/syslog",
+        "purpose": "Where firewall DROP log entries land (if drop logging is enabled)",
+        "security_significance": "Clustered DROP entries from one source are a clear scan signature",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Authentication attempts - credential probing often follows a port scan",
+        "security_significance": "A scan followed by a spike in failed logins indicates a targeted attack progressing",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Live socket states - shows the half-open and rapidly-closing sockets a scan produces",
+        "security_significance": "Real-time evidence of an in-progress scan",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Scanning precedes most intrusions - detecting it is genuine early warning",
+      "The universal scan signature is volume from a single source in a short window - this is what detection rules key on",
+      "SYN scans leave half-open or instantly-reset connections rather than completed sessions",
+      "Firewall drop logging turns scans into clear, clustered log evidence - but it must be enabled to help",
+      "A scan followed by failed-login bursts shows an attack moving from recon into active attempts"
+    ],
+    "common_mistakes": [
+      "Not enabling firewall drop logging, so scans leave little log evidence",
+      "Setting detection thresholds so tight that normal traffic triggers false positives, or so loose that scans slip through",
+      "Looking only at completed connections and missing the half-open sockets a SYN scan creates",
+      "Treating a detected scan as harmless noise rather than early warning",
+      "Not correlating scans with the failed-login activity that often follows"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1046 / T1595: Network Service Discovery / Active Scanning",
+      "NIST 800-94: Guide to Intrusion Detection and Prevention Systems",
+      "NIST 800-92: Log management for detecting reconnaissance"
+    ],
+    "verification_command": "echo 'tcp[tcpflags] & tcp-syn != 0' | grep -c syn",
+    "expected_output": "1 - confirming you have the SYN-detection filter noted for spotting scans",
+    "hints": [
+      "The core signature: many connection attempts from one source in a short time window",
+      "SYN scans create half-open/instantly-closed sockets, not completed sessions - watch ss -tan during one",
+      "Enable firewall drop logging so scans leave clustered, greppable evidence",
+      "Detection is threshold-based - the art is a threshold that catches scans without drowning in false positives"
+    ],
+    "next_steps": [
+      "Task 097: Short review - network monitoring and analysis",
+      "Task 100: fail2ban - automated intrusion prevention",
+      "Task 103: Intrusion detection concepts"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_087", "netsec_095"],
+    "wsl_compatible": true,
+    "wsl_notes": "You can generate a self-scan (nmap 127.0.0.1) and observe the signatures in WSL2 with tcpdump and ss. Firewall drop logging and rich auth logs are sparser in WSL than on a server - the detection concepts and signatures transfer directly to real monitored environments."
+  },
+  {
+    "task_id": "netsec_097",
+    "concept_id": "packet_capture",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 97,
+    "title": "Short Review: Network Monitoring and Analysis",
+    "what": "Review the network monitoring and analysis toolkit - ss, tcpdump, /proc/net, connection analysis, and scan detection - through a brisk, practical consolidation drill before moving deeper into Phase 3.",
+    "why": "The monitoring tools were introduced across tasks 82-96. A quick, broad pass now confirms they are all genuinely retained and ready to combine - which is what the rest of Phase 3 and real network-security work depends on.",
+    "when": "Consolidating before the second half of Phase 3. Refreshing the monitoring toolkit before an interview or assessment. Quick self-check of network-analysis readiness.",
+    "core_principle": "Consolidate the Toolkit - Network analysis is fluent switching between tools. A quick review confirms each tool is ready before the work that requires combining them.",
+    "career_relevance": {
+      "cloud_security": "Fluent recall of network-analysis fundamentals underpins fast, confident cloud network investigation.",
+      "security_engineer": "Network monitoring fluency is tested in interviews and exercised daily - broad, ready recall is the baseline.",
+      "devsecops": "Quick, correct use of these tools keeps network debugging from becoming a bottleneck in pipeline work."
+    },
+    "instruction": "Rapid network-monitoring consolidation - answer, then run to confirm:\n1. Q: Command to see all listening TCP sockets with the owning process? Run: `sudo ss -tlnp 2>/dev/null | head -5`\n2. Q: Command to see only established connections? Run: `ss -tn state established | head -5`\n3. Q: How do you group established connections by remote IP to spot repeated contact? Run: `ss -tn state established | awk '{print $5}' | cut -d: -f1 | sort | uniq -c | sort -rn`\n4. Q: tcpdump - capture 5 packets on any interface, no name resolution? Run: `sudo tcpdump -i any -c 5 -n`\n5. Q: tcpdump filter for traffic to a specific host on a specific port? (Answer the syntax, then) Run: `sudo tcpdump -i any -c 3 -n 'host 8.8.8.8 and icmp'` while pinging in another shell\n6. Q: How do you inspect packet payload content, not just headers? (Answer: -A for ASCII, -X for hex+ASCII)\n7. Q: Which /proc files hold the raw TCP socket tables? (Answer: /proc/net/tcp and /proc/net/tcp6)\n8. Q: Name three TCP socket states and what each means. (Answer: LISTEN waiting, ESTABLISHED active, TIME_WAIT recently closed; SYN-RECV half-open)\n9. Q: What is the core signature of a port scan? (Answer: many connection attempts from one source in a short window)\n10. Q: To trace a suspicious connection to its process, what do you check? (Answer: ss -p for the PID, then /proc/<PID>/cmdline and /proc/<PID>/exe)\n\n**Self-score:** how many of the 10 could you answer confidently without looking back? Under 8 - revisit the specific task before continuing.",
+    "command_hint": "sudo ss -tlnp 2>/dev/null | head -5 && ss -tn state established | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Raw TCP socket table - recall checkpoint",
+        "security_significance": "The authoritative connection data source behind ss",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/net/udp",
+        "purpose": "Raw UDP socket table - recall checkpoint",
+        "security_significance": "UDP exposure is easily forgotten - knowing this file is part of complete analysis",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "ss for state, tcpdump for actual traffic, /proc/net for ground truth - each answers a different question",
+      "Established connections to unknown IPs and one-source connection floods are the headline anomalies",
+      "Payload inspection (-A/-X) reveals plaintext secrets and the real protocol behind a connection",
+      "The port-scan signature - volume from one source in a short window - underpins most network detection",
+      "Tracing a connection to its process (ss -p, then /proc) is the link between network data and what is actually running"
+    ],
+    "common_mistakes": [
+      "Skipping consolidation - the tool you do not refresh is the one you fumble during a real investigation",
+      "Confident-but-wrong recall - verify against the commands",
+      "Not self-scoring honestly and revisiting weak spots",
+      "Forgetting UDP exists in the rush to recall TCP commands"
+    ],
+    "industry_standards": [
+      "NIST 800-92: Log and network monitoring management",
+      "NIST 800-94: Intrusion Detection and Prevention Systems",
+      "MITRE ATT&CK Discovery and Command-and-Control tactics"
+    ],
+    "verification_command": "ss -tuln | grep -c LISTEN",
+    "expected_output": "Count of listening sockets - a quick confirmation the monitoring toolkit is working",
+    "hints": [
+      "Three tools, three jobs: ss (state), tcpdump (actual traffic), /proc/net (ground truth)",
+      "Anything you had to look up is the task to revisit now while it is quick",
+      "8+/10 confident answers means you are ready for the rest of Phase 3",
+      "Recall the 'why' with each command - the upcoming tasks reward reasoning, not just syntax"
+    ],
+    "next_steps": [
+      "Task 098: Network kernel hardening with sysctl",
+      "Task 100: fail2ban - automated intrusion prevention",
+      "Task 105: SSH tunnelling and port forwarding"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["netsec_082", "netsec_084", "netsec_085", "netsec_095", "netsec_096"],
+    "wsl_compatible": true,
+    "wsl_notes": "All consolidation checks work in WSL2. tcpdump may need installing. The traffic mix is WSL-specific, but every tool and technique being reviewed transfers directly to real network-security work."
+  },
+  {
+    "task_id": "netsec_098",
+    "concept_id": "network_kernel_hardening",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 98,
+    "title": "Network Kernel Hardening with sysctl",
+    "what": "Harden the kernel's network behavior through sysctl: disable IP forwarding and source routing, ignore ICMP redirects, enable reverse-path filtering and SYN cookies, and make these settings persistent.",
+    "why": "Below the firewall sits the kernel's own network behavior, and its defaults are tuned for compatibility, not security. Source routing, ICMP redirects, and accepting redirects can be abused for spoofing and redirection. Kernel hardening closes attack avenues a firewall alone does not address.",
+    "when": "Hardening any host to a secure baseline. Meeting CIS benchmarks (many are sysctl settings). Reducing spoofing and redirection attack surface. Building golden images. Remediating audit findings.",
+    "core_principle": "Harden Beneath the Firewall - The firewall controls what reaches services; kernel network tunables control how the host itself behaves on the network. Both layers matter.",
+    "career_relevance": {
+      "cloud_security": "These exact sysctl hardening settings are baked into hardened cloud images and CIS-compliant AMIs - standard cloud baseline work.",
+      "security_engineer": "Network sysctl hardening is a recurring CIS checklist item and a common audit finding.",
+      "devsecops": "Kernel network hardening is codified into image builds and configuration management - a standard hardening deliverable."
+    },
+    "instruction": "Explore and apply network kernel hardening:\n1. View current network tunables: `sudo sysctl -a 2>/dev/null | grep -E 'net.ipv4.(ip_forward|conf.all.(rp_filter|accept_redirects|accept_source_route|send_redirects)|tcp_syncookies)'`\n2. Understand the key settings:\n   - net.ipv4.ip_forward = 0 (do not route traffic unless this host is a router)\n   - net.ipv4.conf.all.accept_source_route = 0 (reject source-routed packets - a spoofing vector)\n   - net.ipv4.conf.all.accept_redirects = 0 (ignore ICMP redirects - prevents route hijacking)\n   - net.ipv4.conf.all.send_redirects = 0 (do not send ICMP redirects)\n   - net.ipv4.conf.all.rp_filter = 1 (reverse-path filtering - drops spoofed-source packets)\n   - net.ipv4.tcp_syncookies = 1 (mitigates SYN flood attacks)\n3. Read one value directly: `cat /proc/sys/net/ipv4/tcp_syncookies`\n4. Set a value at runtime (reverts on reboot): `sudo sysctl -w net.ipv4.tcp_syncookies=1`\n5. Make settings persistent: they go in /etc/sysctl.conf or a file in /etc/sysctl.d/ - view current persistent config: `cat /etc/sysctl.conf | grep -vE '^#|^$'; ls /etc/sysctl.d/ 2>/dev/null`\n6. Apply persistent settings without reboot: `sudo sysctl -p` (reloads /etc/sysctl.conf)\n7. Reflect: which of these are not at their hardened value on this system, and why might that matter?",
+    "command_hint": "sudo sysctl -a 2>/dev/null | grep -E 'ip_forward|rp_filter|accept_redirects|accept_source_route|tcp_syncookies'",
+    "filesystem_paths": [
+      {
+        "path": "/proc/sys/net/ipv4/",
+        "purpose": "Live kernel network tunables, one file per setting",
+        "security_significance": "The runtime values that control the host's network behavior - read and write security settings here",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sysctl.conf",
+        "purpose": "Persistent sysctl settings applied at boot",
+        "security_significance": "Where network kernel hardening is made permanent - the durable hardening posture",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sysctl.d/",
+        "purpose": "Drop-in directory for modular persistent sysctl settings",
+        "security_significance": "Hardening is often delivered as a drop-in file here - audit every file for the network settings",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "IP forwarding enabled on a non-router host can let it bridge network segments, defeating segmentation",
+      "Accepting source-routed packets lets an attacker dictate a packet's return path - a spoofing and bypass vector",
+      "Accepting ICMP redirects lets an attacker alter the host's routing table - traffic redirection",
+      "Reverse-path filtering drops packets whose source address could not legitimately have arrived on that interface - anti-spoofing",
+      "SYN cookies let the host keep serving connections under a SYN flood instead of exhausting its connection table",
+      "Runtime sysctl changes revert on reboot - only /etc/sysctl.conf or /etc/sysctl.d/ make them durable"
+    ],
+    "common_mistakes": [
+      "Setting tunables at runtime with sysctl -w and never persisting them, so a reboot reverts the hardening",
+      "Leaving ip_forward enabled on hosts that are not deliberately routers",
+      "Hardening IPv4 tunables and forgetting the IPv6 equivalents (net.ipv6.conf.*)",
+      "Editing /etc/sysctl.conf but forgetting to run sysctl -p to apply it",
+      "Not auditing /etc/sysctl.d/ drop-ins, where hardening (or its absence) often actually lives"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 3.1-3.3: Network kernel parameter hardening",
+      "NIST 800-53 SC-7 / SC-5: Boundary Protection / Denial of Service Protection",
+      "DISA STIG: required network sysctl settings"
+    ],
+    "verification_command": "cat /proc/sys/net/ipv4/tcp_syncookies",
+    "expected_output": "1 if SYN cookies are enabled (hardened), 0 if not",
+    "hints": [
+      "The hardened baseline: ip_forward=0, accept_source_route=0, accept_redirects=0, send_redirects=0, rp_filter=1, tcp_syncookies=1",
+      "sysctl -w sets a value now but it reverts on reboot - persist in /etc/sysctl.conf or /etc/sysctl.d/",
+      "sysctl -p reloads persistent settings without a reboot",
+      "Do not forget the IPv6 equivalents - net.ipv6.conf.* needs hardening too"
+    ],
+    "next_steps": [
+      "Task 099: Medium review - host network hardening",
+      "Task 100: fail2ban - automated intrusion prevention",
+      "Task 105: SSH tunnelling and port forwarding"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_091", "netsec_094"],
+    "wsl_compatible": true,
+    "wsl_notes": "sysctl and /proc/sys/net are present in WSL2 and you can read all values; most can be set at runtime too. Persistence behaves differently (WSL manages its own startup and may reset some values), and a few tunables are constrained by the WSL kernel. The settings, their meaning, and the hardened baseline transfer directly to real servers and cloud images."
+  },
+  {
+    "task_id": "netsec_099",
+    "concept_id": "network_kernel_hardening",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 99,
+    "title": "Medium Review: Host Network Hardening",
+    "what": "Review host network hardening as an integrated whole - service minimization, firewall posture, kernel tunables, and segmentation - by assessing a host's complete network-hardening state and reporting on it.",
+    "why": "Network hardening is layered: minimized services, a default-deny firewall, hardened kernel tunables, and sound segmentation each cover what the others miss. Reviewing them together - midway through Phase 3 - builds the integrated assessment skill that real hardening reviews require.",
+    "when": "Host hardening reviews. Pre-deployment security sign-off. Interview practicals ('assess this host's network hardening'). Building or verifying a secure baseline. Audit preparation.",
+    "core_principle": "Layered Hardening - A well-hardened host minimizes what listens, controls what can reach it, hardens how its kernel behaves on the network, and fits a sound segmentation design. Assess every layer.",
+    "career_relevance": {
+      "cloud_security": "Assessing a cloud instance's network hardening combines the same layers - exposed services, security groups, kernel settings, VPC placement.",
+      "security_engineer": "The integrated network-hardening assessment is a standard deliverable; doing it across all layers is the expected competence.",
+      "devsecops": "Verifying that all hardening layers are correctly codified in an image or configuration is core DevSecOps validation."
+    },
+    "instruction": "Conduct an integrated host network-hardening assessment:\n\n**Layer 1 - Service exposure (what listens):**\n1. `sudo ss -tulnp 2>/dev/null | grep -E '0.0.0.0|\\[::\\]'` - what is externally bound? Is each one needed?\n\n**Layer 2 - Firewall posture (what can reach it):**\n2. `sudo iptables -L INPUT -n 2>/dev/null | head -1` - default policy DROP or ACCEPT?\n3. `sudo iptables -L INPUT -n -v 2>/dev/null | head -10` - loopback allowed? established/related allowed? minimal allows?\n4. IPv6: `sudo ip6tables -L INPUT -n 2>/dev/null | head -3`\n\n**Layer 3 - Kernel tunables (how the host behaves):**\n5. `sudo sysctl -a 2>/dev/null | grep -E 'ip_forward|rp_filter|accept_redirects|accept_source_route|tcp_syncookies'` - are they at hardened values?\n\n**Layer 4 - Segmentation (blast radius):**\n6. `ip route` - what networks is this host directly connected to? `cat /proc/sys/net/ipv4/ip_forward` - is it accidentally a router?\n\n**Synthesis - pick the weakest layer:**\n7. Each layer covers the others' gaps - which layer is weakest on THIS host?\n\n**The deliverable - write a network hardening report:**\n```\nHOST NETWORK HARDENING ASSESSMENT\n1. Service exposure: <count externally-bound; any unneeded?>\n2. Firewall posture: <default policy; correctness; IPv6 covered?>\n3. Kernel tunables: <which are hardened, which are not>\n4. Segmentation: <directly-connected networks; forwarding state>\n5. WEAKEST LAYER: <which, and why>\n6. RATING: <Strong/Adequate/Weak> + the single highest-impact fix\n```",
+    "command_hint": "sudo ss -tulnp 2>/dev/null | grep -E '0.0.0.0|\\[::\\]' && sudo iptables -L INPUT -n 2>/dev/null | head -1 && sudo sysctl -a 2>/dev/null | grep -E 'ip_forward|tcp_syncookies'",
+    "filesystem_paths": [
+      {
+        "path": "/proc/sys/net/",
+        "purpose": "Kernel network tunables - the Layer 3 evidence",
+        "security_significance": "Reveals whether the host's network behavior is hardened or at permissive defaults",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Listening and connected sockets - the Layer 1 evidence",
+        "security_significance": "Ground truth for service exposure that the firewall must account for",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sysctl.conf",
+        "purpose": "Persistent kernel hardening - tells you whether Layer 3 hardening survives reboot",
+        "security_significance": "Runtime hardening without persistence here is temporary",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The layers are complementary: a firewall does not fix an exposed service that should not run; kernel hardening does not fix a permissive firewall",
+      "Service exposure is the foundation - minimize first, because every other layer is then protecting less",
+      "A default-ACCEPT firewall undermines the value of careful service minimization",
+      "Permissive kernel tunables (forwarding on, redirects accepted) can defeat segmentation and enable spoofing the firewall will not catch",
+      "The weakest layer defines the host's real network-hardening posture"
+    ],
+    "common_mistakes": [
+      "Assessing one layer (usually the firewall) and declaring the host hardened",
+      "Not mapping exposed services against firewall rules - assessing layers in isolation",
+      "Forgetting kernel tunables entirely - they are invisible unless you look",
+      "Ignoring segmentation and the blast-radius question",
+      "Producing layer-by-layer observations without naming the weakest layer and the top fix"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Sections 2 and 3: Services and Network Configuration",
+      "NIST 800-41 / 800-123: Firewall guidance / General server security",
+      "NIST 800-53 SC-7 / CM-7: Boundary Protection / Least Functionality"
+    ],
+    "verification_command": "sudo ss -tln 2>/dev/null | grep -cE '0.0.0.0|\\[::\\]'",
+    "expected_output": "Count of externally-bound listening services - the starting point of the exposure layer",
+    "hints": [
+      "Four layers: service exposure, firewall posture, kernel tunables, segmentation - assess all four",
+      "Minimize services first - it shrinks what every other layer has to protect",
+      "Kernel tunables are invisible unless you explicitly check them - do not skip Layer 3",
+      "Name the weakest layer and the single top fix - that synthesis is the deliverable"
+    ],
+    "next_steps": [
+      "Task 100: fail2ban - automated intrusion prevention",
+      "Task 105: SSH tunnelling and port forwarding",
+      "Task 110: VPN concepts and encrypted transport"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "medium_review",
+    "prerequisites": ["netsec_083", "netsec_094", "netsec_098", "netsec_091"],
+    "wsl_compatible": true,
+    "wsl_notes": "The integrated assessment works in WSL2 - all four layers are inspectable. The firewall and kernel tunables have limited real effect behind WSL's NAT, but the integrated assessment methodology and the report-writing skill transfer directly to production hosts and cloud instances."
+  },
+  {
+    "task_id": "netsec_100",
+    "concept_id": "intrusion_prevention",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 100,
+    "title": "fail2ban - Automated Intrusion Prevention",
+    "what": "Understand and configure fail2ban: it watches logs for attack patterns - repeated failed logins, probing - and automatically blocks the offending IPs via the firewall. Configure jails, bantime, and findtime.",
+    "why": "Manual response to brute-force and probing does not scale - attacks are constant and automated. fail2ban automates the response: detect the pattern in logs, ban the source. It turns the scan-and-brute-force detection you learned into an automatic, enforced block.",
+    "when": "Hardening any internet-exposed host. Defending SSH and other authenticated services against brute force. Reducing the noise and risk of constant automated attacks. Building a secure baseline. Responding to a brute-force incident.",
+    "core_principle": "Automate the Response - Detection without response is just awareness. fail2ban closes the loop: pattern detected, source banned, automatically and continuously.",
+    "career_relevance": {
+      "cloud_security": "Cloud equivalents (automated blocklists, WAF rate-based rules) apply the same detect-then-block automation - fail2ban is the on-host model.",
+      "security_engineer": "fail2ban configuration and tuning is standard hardening work; understanding jails and thresholds is expected.",
+      "devsecops": "Automated intrusion prevention is codified into hardened images and configuration management - a standard deliverable."
+    },
+    "instruction": "Explore and configure fail2ban (mostly READ + safe config inspection):\n1. Check if fail2ban is installed: `which fail2ban-client || echo 'install with: apt install fail2ban'`\n2. If present, check status: `sudo fail2ban-client status 2>/dev/null`\n3. Understand the config layout: /etc/fail2ban/jail.conf is the default; /etc/fail2ban/jail.local is where YOUR overrides go (never edit jail.conf directly)\n4. View the default jail settings: `grep -vE '^#|^$' /etc/fail2ban/jail.conf 2>/dev/null | head -30`\n5. Understand the key parameters:\n   - bantime - how long an IP stays banned (e.g. 1h, or -1 for permanent)\n   - findtime - the time window in which failures are counted\n   - maxretry - how many failures within findtime trigger a ban\n   - enabled - whether a given jail (e.g. [sshd]) is active\n6. Check active jails: `sudo fail2ban-client status 2>/dev/null` then for a jail: `sudo fail2ban-client status sshd 2>/dev/null`\n7. See how it integrates with the firewall: fail2ban adds DROP/REJECT rules - `sudo iptables -L -n 2>/dev/null | grep -i f2b` (f2b-* chains, if active)\n8. Understand a jail.local override conceptually: a minimal jail.local enabling sshd with bantime=1h, findtime=10m, maxretry=5\n9. Reflect: fail2ban is exactly the count-based detection from task 96, wired directly to the firewall to enforce a block",
+    "command_hint": "sudo fail2ban-client status 2>/dev/null || grep -vE '^#|^$' /etc/fail2ban/jail.conf 2>/dev/null | head -20",
+    "filesystem_paths": [
+      {
+        "path": "/etc/fail2ban/jail.conf",
+        "purpose": "Default fail2ban jail definitions - the shipped baseline",
+        "security_significance": "Defines the default detection patterns and thresholds; read it, but never edit it directly",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/fail2ban/jail.local",
+        "purpose": "Local overrides - where your customizations belong",
+        "security_significance": "The correct place to enable jails and tune bantime/findtime/maxretry; survives package updates",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/fail2ban.log",
+        "purpose": "fail2ban's own log of detections and bans",
+        "security_significance": "Records every ban - evidence of attacks attempted and blocked",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/fail2ban/filter.d/",
+        "purpose": "Filter definitions - the regex patterns that match attack signatures in logs",
+        "security_significance": "These patterns define what fail2ban considers an attack - the detection logic itself",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "fail2ban automates the detect-then-block loop - it scales response to the constant volume of automated attacks",
+      "Edit jail.local, never jail.conf - jail.conf is overwritten by package updates, losing your changes",
+      "bantime, findtime, and maxretry tune the aggressiveness - too strict risks banning legitimate users, too loose lets attacks through",
+      "fail2ban enforces bans through the firewall (f2b-* chains) - it depends on a working firewall",
+      "An attacker can use spoofed source IPs or a botnet to evade or weaponise fail2ban (banning innocent IPs) - it is a strong layer, not a complete solution"
+    ],
+    "common_mistakes": [
+      "Editing jail.conf directly instead of jail.local, then losing the changes on the next package update",
+      "Setting maxretry so low that legitimate users get banned for normal mistakes",
+      "Enabling fail2ban but not enabling the jails that matter (e.g. [sshd] left disabled)",
+      "Forgetting fail2ban depends on the firewall - if the firewall is broken, the bans do not enforce",
+      "Assuming fail2ban alone is sufficient - it complements, not replaces, key-based auth and other hardening"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1110: Brute Force (fail2ban directly mitigates)",
+      "CIS Benchmark: automated response to failed authentication attempts",
+      "NIST 800-53 AC-7 / SI-4: Unsuccessful Logon Attempts / System Monitoring",
+      "PCI-DSS 8.3.4: Limit repeated access attempts"
+    ],
+    "verification_command": "sudo fail2ban-client status 2>/dev/null | head -3 || echo 'fail2ban not installed - concepts still apply'",
+    "expected_output": "fail2ban status with the list of active jails, or a note that it is not installed",
+    "hints": [
+      "Always configure in jail.local, never jail.conf - jail.conf is overwritten by updates",
+      "The three tuning knobs: bantime (how long), findtime (the window), maxretry (how many failures trigger a ban)",
+      "fail2ban enforces via the firewall - look for f2b-* chains in iptables when it is active",
+      "It is the count-based detection from task 96 wired straight to an automatic firewall block"
+    ],
+    "next_steps": [
+      "Task 101: Medium review - detection and automated response",
+      "Task 103: Intrusion detection concepts",
+      "Task 105: SSH tunnelling and port forwarding"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_090", "netsec_096"],
+    "wsl_compatible": true,
+    "wsl_notes": "fail2ban can be installed in WSL2 (sudo apt install fail2ban) and the config is fully explorable. It depends on a service manager and a working firewall, so it may not fully run on older WSL without systemd, and bans have limited real effect behind WSL's NAT. The configuration model, jail tuning, and detect-then-block concept transfer directly to internet-exposed servers where fail2ban is genuinely valuable."
+  }
+]

@@ -1,0 +1,736 @@
+[
+  {
+    "task_id": "hardening_141",
+    "concept_id": "cis_benchmarks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 141,
+    "title": "CIS Benchmarks - The Hardening Standard",
+    "what": "Understand the CIS (Center for Internet Security) Benchmark framework: what it is, how it is structured (Levels 1 and 2, scored vs not-scored), and how to use it as a systematic hardening guide for Linux systems.",
+    "why": "CIS Benchmarks are the industry standard for Linux hardening. Most large organisations, cloud providers, and compliance frameworks reference them directly. Knowing the framework means you can harden any system systematically rather than ad-hoc, and speak the language that security teams, auditors, and employers use.",
+    "when": "Hardening a new system from scratch. Remediating audit findings. Meeting compliance requirements (PCI-DSS, ISO 27001, SOC 2 all reference CIS). Building golden images for cloud deployments. Demonstrating security maturity in interviews.",
+    "core_principle": "Systematic Over Ad-Hoc - A hardening checklist applied consistently produces a defensible, auditable baseline. Individual tweaks produce gaps. Follow a standard.",
+    "career_relevance": {
+      "cloud_security": "CIS Benchmarks are the reference for AWS/Azure/GCP hardened machine images. Cloud security engineers apply and verify them constantly.",
+      "security_engineer": "CIS Benchmark remediation is a recurring deliverable. Knowing the structure means working efficiently against the checklist.",
+      "devsecops": "Golden image hardening and CIS compliance scanning in pipelines (using tools like Lynis or InSpec) are standard DevSecOps activities."
+    },
+    "instruction": "Explore the CIS Benchmark framework:\n1. Understand the structure: CIS Benchmarks are organised into sections (Initial Setup, Services, Network, Logging, Access Control, System Maintenance). Each recommendation has a level (1=minimal impact/high value, 2=defence-in-depth/some impact) and a scoring status.\n2. Install Lynis - an automated CIS-style auditor: `sudo apt install -y lynis 2>/dev/null && lynis --version`\n3. Run a quick system audit: `sudo lynis audit system --quick 2>/dev/null | tail -30`\n4. Review the scoring: `sudo lynis audit system --quick 2>/dev/null | grep -E 'Hardening index|Warning|Suggestion' | head -20`\n5. Understand the output categories:\n   - Warnings = findings that need immediate attention\n   - Suggestions = improvements to consider\n   - Hardening index = overall score out of 100\n6. View the full report: `sudo cat /var/log/lynis-report.dat 2>/dev/null | head -30`\n7. Reflect: the Lynis score gives you a starting point; the goal is to work through each warning and suggestion systematically",
+    "command_hint": "sudo apt install -y lynis 2>/dev/null && sudo lynis audit system --quick 2>/dev/null | grep -E 'Hardening index|Warning|Suggestion' | head -20",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/lynis.log",
+        "purpose": "Detailed Lynis audit log",
+        "security_significance": "Contains full audit trail of every check performed",
+        "is_critical": false
+      },
+      {
+        "path": "/var/log/lynis-report.dat",
+        "purpose": "Machine-readable Lynis report for scripting",
+        "security_significance": "Can be parsed to track hardening progress over time",
+        "is_critical": false
+      },
+      {
+        "path": "/etc/lynis/",
+        "purpose": "Lynis configuration and custom tests",
+        "security_significance": "Customise Lynis to match your specific compliance requirements",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "CIS Level 1 recommendations are low-impact and high-value - apply them on every system",
+      "CIS Level 2 recommendations may impact functionality - evaluate each one for your use case",
+      "A Lynis hardening index below 65 on a production system is a serious finding",
+      "Automated scanners like Lynis find the easy gaps; manual review catches the subtle ones"
+    ],
+    "common_mistakes": [
+      "Applying CIS Level 2 blindly without testing - some recommendations break specific workloads",
+      "Running Lynis once and never again - hardening must be continuous",
+      "Treating the Lynis score as the goal rather than the actual security outcome",
+      "Not mapping Lynis findings back to specific CIS control numbers"
+    ],
+    "industry_standards": [
+      "CIS Benchmark for Ubuntu Linux LTS (latest version)",
+      "CIS Controls v8: Implementation Groups 1/2/3",
+      "NIST 800-53 CM-6: Configuration Settings",
+      "PCI-DSS 2.2: Develop configuration standards for all system components"
+    ],
+    "verification_command": "lynis --version 2>/dev/null || echo 'lynis not installed - apt install lynis'",
+    "expected_output": "Lynis version string confirming it is installed and ready",
+    "hints": [
+      "Lynis is the fastest way to get a CIS-aligned baseline assessment of any Linux system",
+      "Focus on Warnings first, then Suggestions - they are ordered by severity",
+      "The hardening index is a progress metric - track it over time as you remediate",
+      "CIS Benchmarks are free to download from cisecurity.org"
+    ],
+    "next_steps": [
+      "Task 142: Kernel hardening - sysctl security parameters",
+      "Task 143: Service minimisation",
+      "Task 144: File system hardening"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_040", "iam_080", "netsec_116", "dataprot_140"],
+    "wsl_compatible": true,
+    "wsl_notes": "Lynis installs and runs in WSL2. Some checks will show as not applicable (e.g. boot loader, full disk encryption checks) - that is expected. The hardening index and suggestion list are still useful for WSL-hosted practice."
+  },
+  {
+    "task_id": "hardening_142",
+    "concept_id": "kernel_hardening",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 142,
+    "title": "Kernel Hardening - sysctl Security Parameters",
+    "what": "Apply a comprehensive set of security-focused sysctl kernel parameters: restrict core dumps, harden the kernel pointer exposure, limit dmesg access, control ptrace scope, and enable additional network hardening. Make changes persistent.",
+    "why": "The kernel itself has configurable security parameters that most default installations leave at permissive values. Tightening them closes specific privilege-escalation and information-disclosure vectors without affecting normal system operation. This is high-value, low-risk hardening.",
+    "when": "Initial system hardening. Building golden images. CIS benchmark remediation. After a Lynis audit identifies kernel parameter findings. Hardening any production Linux host.",
+    "core_principle": "Kernel Defaults Are Not Security Defaults - The kernel ships with broad compatibility. Security hardening means explicitly restricting what does not need to be open.",
+    "career_relevance": {
+      "cloud_security": "Cloud hardened images always include sysctl hardening. Knowing which parameters matter and why is expected of cloud security engineers.",
+      "security_engineer": "sysctl hardening is a standard CIS checklist section and a common audit finding when absent.",
+      "devsecops": "sysctl parameters are codified into Ansible/Puppet/Chef hardening roles. Writing and reviewing them is standard DevSecOps work."
+    },
+    "instruction": "Audit and apply kernel security parameters:\n1. Check current values of key parameters:\n```\nsysctl kernel.randomize_va_space\nsysctl kernel.kptr_restrict\nsysctl kernel.dmesg_restrict\nsysctl kernel.core_uses_pid\nsysctl fs.suid_dumpable\nsysctl kernel.yama.ptrace_scope 2>/dev/null\n```\n2. Understand what each controls:\n   - randomize_va_space=2: full ASLR (address space layout randomisation) - makes exploitation harder\n   - kptr_restrict=2: hide kernel pointers from unprivileged users - stops info leaks\n   - dmesg_restrict=1: restrict dmesg to root - hides kernel addresses from unprivileged users\n   - core_uses_pid=1: append PID to core dump files - prevents collisions\n   - fs.suid_dumpable=0: disable core dumps for SUID processes - prevents credential leaks\n   - yama.ptrace_scope=1: restrict ptrace to parent processes - limits process injection\n3. Check what is persisted: `grep -rh 'kernel\\.' /etc/sysctl.conf /etc/sysctl.d/ 2>/dev/null | grep -v '^#'`\n4. View a comprehensive hardening set (do not apply yet - review first):\n```\ncat <<'EOF'\nkernel.randomize_va_space = 2\nkernel.kptr_restrict = 2\nkernel.dmesg_restrict = 1\nkernel.core_uses_pid = 1\nfs.suid_dumpable = 0\nkernel.yama.ptrace_scope = 1\nnet.ipv4.conf.all.accept_source_route = 0\nnet.ipv4.conf.all.rp_filter = 1\nnet.ipv4.tcp_syncookies = 1\nEOF\n```\n5. Apply a safe one as a test: `sudo sysctl -w kernel.core_uses_pid=1 && sysctl kernel.core_uses_pid`\n6. Make it persistent: `echo 'kernel.core_uses_pid = 1' | sudo tee /etc/sysctl.d/99-hardening.conf && sudo sysctl -p /etc/sysctl.d/99-hardening.conf`\n7. Verify: `sysctl kernel.core_uses_pid`",
+    "command_hint": "sysctl kernel.randomize_va_space kernel.kptr_restrict kernel.dmesg_restrict fs.suid_dumpable 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/sysctl.d/99-hardening.conf",
+        "purpose": "Drop-in file for security-focused kernel parameters",
+        "security_significance": "Makes hardening persistent across reboots; higher numbers override lower ones",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/sys/kernel/",
+        "purpose": "Live kernel parameter values",
+        "security_significance": "Current effective settings - the ground truth for what the kernel is doing right now",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "randomize_va_space=2 makes heap/stack spraying attacks significantly harder",
+      "kptr_restrict=2 stops attackers reading kernel symbol addresses from /proc - closes an info-leak used in kernel exploits",
+      "fs.suid_dumpable=0 prevents credential leakage from SUID process core dumps",
+      "yama.ptrace_scope=1 limits which processes can be ptrace'd - reduces process injection risk"
+    ],
+    "common_mistakes": [
+      "Applying all parameters at once without understanding each one",
+      "Setting kernel.yama.ptrace_scope=3 on a developer workstation - breaks debuggers",
+      "Making changes with sysctl -w without persisting them (lost on reboot)",
+      "Not testing parameter changes before committing them to production"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 1: Initial Setup - kernel parameter hardening",
+      "NIST 800-53 SI-16: Memory Protection",
+      "DISA STIG: kernel parameter requirements",
+      "grsecurity/PaX: the academic basis for many of these kernel protections"
+    ],
+    "verification_command": "sysctl kernel.randomize_va_space kernel.dmesg_restrict 2>/dev/null",
+    "expected_output": "kernel.randomize_va_space = 2 and kernel.dmesg_restrict = 1 on a hardened system",
+    "hints": [
+      "99-hardening.conf in /etc/sysctl.d/ is the right place - it loads last and overrides defaults",
+      "sysctl -p /path applies a specific file; sysctl --system applies all /etc/sysctl.d/ files",
+      "randomize_va_space=2 is the most impactful single parameter - confirm it is set",
+      "Test each parameter on a non-production system before rolling out"
+    ],
+    "next_steps": [
+      "Task 143: Service minimisation",
+      "Task 144: Filesystem hardening",
+      "Task 148: Comprehensive CIS hardening checklist"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_141", "netsec_094"],
+    "wsl_compatible": true,
+    "wsl_notes": "Most sysctl parameters are readable in WSL2 but some may be read-only due to the shared kernel. kernel.yama.ptrace_scope may not be available. Read values and understand what each does - the knowledge transfers directly to real systems."
+  },
+  {
+    "task_id": "hardening_143",
+    "concept_id": "service_minimisation",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 143,
+    "title": "Service Minimisation - Reducing Attack Surface",
+    "what": "Systematically audit and disable unnecessary services. Identify which services are enabled at boot, evaluate each for necessity, and disable those that are not required. Build the habit of minimising the running footprint.",
+    "why": "Every running service is potential attack surface. A service you did not install and did not audit is a vulnerability waiting to be exploited. Service minimisation is one of the cheapest and most effective hardening controls - a service that is not running cannot be compromised.",
+    "when": "Initial system setup. After installing new software (it often enables services by default). CIS benchmark remediation. Building golden images. Regular hardening reviews. Any time a Lynis audit flags unnecessary services.",
+    "core_principle": "If It Is Not Needed, It Should Not Run - Every service must justify its presence. The default answer is off; the exception is on.",
+    "career_relevance": {
+      "cloud_security": "Cloud instance hardening always starts with service minimisation. Fewer running services means a smaller attack surface for the workload to defend.",
+      "security_engineer": "Service audits are a recurring task. Knowing which services are safe to disable and which are risky to keep is core knowledge.",
+      "devsecops": "Minimal container images and minimal service sets are a DevSecOps principle - this is its on-host foundation."
+    },
+    "instruction": "Audit and minimise services:\n1. List all enabled services: `systemctl list-unit-files --type=service --state=enabled 2>/dev/null`\n2. Count them: `systemctl list-unit-files --type=service --state=enabled 2>/dev/null | wc -l`\n3. List currently running services: `systemctl list-units --type=service --state=running 2>/dev/null | head -20`\n4. Check CIS-flagged services that should often be disabled:\n```\nfor svc in avahi-daemon cups isc-dhcp-server isc-dhcp-server6 slapd \\\n           nfs-server rpcbind bind9 vsftpd apache2 dovecot smbd squid snmpd; do\n  status=$(systemctl is-active $svc 2>/dev/null)\n  enabled=$(systemctl is-enabled $svc 2>/dev/null)\n  [ \"$status\" = 'active' ] || [ \"$enabled\" = 'enabled' ] && echo \"REVIEW: $svc is $status/$enabled\"\ndone\necho 'Service check complete'\n```\n5. Disable a service safely (use a non-critical example - avahi if present): `systemctl is-active avahi-daemon 2>/dev/null && sudo systemctl disable --now avahi-daemon || echo 'avahi not running'`\n6. Verify: `systemctl is-active avahi-daemon 2>/dev/null && echo 'still running' || echo 'disabled'`\n7. Understand the difference: `disable` prevents starting at boot; `--now` also stops the running instance immediately",
+    "command_hint": "systemctl list-unit-files --type=service --state=enabled 2>/dev/null | wc -l && systemctl list-units --type=service --state=running 2>/dev/null | wc -l",
+    "filesystem_paths": [
+      {
+        "path": "/etc/systemd/system/",
+        "purpose": "User-installed service unit files and overrides",
+        "security_significance": "Attackers place persistence mechanisms here as service files",
+        "is_critical": true
+      },
+      {
+        "path": "/lib/systemd/system/",
+        "purpose": "Package-installed service unit files",
+        "security_significance": "These are vendor-provided; modifications here indicate tampering",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Avahi (mDNS/Bonjour) broadcasts host information on the network - disable on servers",
+      "CUPS (printing) on a server has no purpose and exposes attack surface",
+      "NFS, DHCP, LDAP, DNS servers expose significant attack surface if not actively used",
+      "An unexpected service running is a compromise indicator - baseline your services"
+    ],
+    "common_mistakes": [
+      "Disabling services without understanding their dependencies",
+      "Disabling SSH on a remote server (instant lockout)",
+      "Not testing after disabling - some services have unexpected dependents",
+      "Disabling services but leaving the packages installed (still installed = potential re-enable)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 2: Services - specific services to disable",
+      "NIST 800-53 CM-7: Least Functionality",
+      "DISA STIG: service minimisation requirements",
+      "CIS Controls v8 4.8: Uninstall or disable unnecessary services"
+    ],
+    "verification_command": "systemctl list-units --type=service --state=running 2>/dev/null | wc -l",
+    "expected_output": "Count of running services - track this as a metric and aim to reduce it over time",
+    "hints": [
+      "systemctl disable --now stops AND disables in one command",
+      "Test on a non-production system first - some services have hidden dependencies",
+      "Use 'systemctl mask servicename' for services you never want started (stronger than disable)",
+      "Document every disabled service and why - auditors ask"
+    ],
+    "next_steps": [
+      "Task 144: Filesystem hardening",
+      "Task 145: User account hardening",
+      "Task 148: Comprehensive CIS hardening checklist"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_141", "foundation_023"],
+    "wsl_compatible": false,
+    "wsl_notes": "systemctl service management may be limited in WSL2 without systemd enabled. If systemd is not running (check: ps -p 1 - should show systemd), use 'service' commands instead. On WSL2 with systemd enabled, this works fully."
+  },
+  {
+    "task_id": "hardening_144",
+    "concept_id": "filesystem_hardening",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 144,
+    "title": "Filesystem Hardening",
+    "what": "Apply filesystem hardening: correct permissions on critical files, audit SUID/SGID binaries, configure secure /tmp and /var/tmp mounts, restrict world-writable directories, and verify file integrity baseline points.",
+    "why": "The filesystem is where permissions, ownership, and special bits are the access control layer. Misconfigured filesystem security is one of the most common findings in Linux audits and one of the most exploitable - an attacker who finds a world-writable config or an unexpected SUID binary has a direct escalation path.",
+    "when": "Initial hardening. CIS benchmark remediation. After installing new software (it may introduce SUID binaries or world-writable paths). Regular audit cycles. Building golden images.",
+    "core_principle": "Least Privilege on Disk - Every file and directory should have the minimum permissions necessary. SUID and SGID bits should be justified and documented. World-writable paths should be exceptional and controlled.",
+    "career_relevance": {
+      "cloud_security": "Cloud workload hardening includes filesystem permission audits. Container image scanning checks for SUID binaries and world-writable paths.",
+      "security_engineer": "Filesystem security audits are a standard deliverable. Finding the unexpected SUID binary is the kind of finding that demonstrates real depth.",
+      "devsecops": "Container image hardening removes unnecessary SUID binaries and world-writable paths as a standard pipeline security check."
+    },
+    "instruction": "Apply filesystem hardening:\n1. Check critical file permissions: `stat -c '%a %U:%G %n' /etc/passwd /etc/shadow /etc/group /etc/gshadow /etc/sudoers 2>/dev/null`\n2. Fix any incorrect permissions: `sudo chmod 644 /etc/passwd /etc/group && sudo chmod 640 /etc/shadow /etc/gshadow 2>/dev/null && echo 'permissions set'`\n3. Find SUID binaries and review each: `find / -xdev -perm -4000 -type f 2>/dev/null | sort`\n4. Find SGID binaries: `find / -xdev -perm -2000 -type f 2>/dev/null | sort`\n5. Find world-writable files (excluding /proc /sys /dev): `find / -xdev -type f -perm -0002 2>/dev/null | grep -vE '^/proc|^/sys|^/dev' | head -10`\n6. Find world-writable directories without sticky bit: `find / -xdev -type d -perm -0002 ! -perm -1000 2>/dev/null | grep -vE '^/proc|^/sys|^/dev' | head -10`\n7. Check /tmp security options: `mount | grep '/tmp'` and `grep '/tmp' /etc/fstab`\n8. Verify sticky bit on world-writable dirs: `ls -ld /tmp /var/tmp`",
+    "command_hint": "find / -xdev -perm -4000 -type f 2>/dev/null | wc -l && find / -xdev -type f -perm -0002 2>/dev/null | grep -vE '^/proc|^/sys|^/dev' | wc -l",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Must be 644 (world-readable, root-writable)",
+        "security_significance": "Wrong permissions break user lookups or expose modification risk",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Must be 640 or stricter (root-readable, shadow group readable)",
+        "security_significance": "World-readable shadow = all password hashes exposed for cracking",
+        "is_critical": true
+      },
+      {
+        "path": "/tmp",
+        "purpose": "World-writable temp directory",
+        "security_significance": "Must have sticky bit (1777) to prevent users deleting each other's files",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "World-writable files in system directories are immediate critical findings",
+      "Unexpected SUID binaries in non-standard locations indicate compromise or misconfiguration",
+      "World-writable directories without sticky bit allow deletion of other users' files",
+      "Incorrect permissions on /etc/shadow expose all password hashes"
+    ],
+    "common_mistakes": [
+      "Running find without -xdev and spending hours scanning NFS/virtual filesystems",
+      "Removing SUID from binaries that actually need it (passwd, sudo, ping)",
+      "Not reviewing the full SUID list - just counting it is not an audit",
+      "Fixing permissions on /etc/shadow without checking /etc/gshadow too"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 6: System Maintenance - file permissions",
+      "CIS Benchmark 6.1.2: Ensure permissions on /etc/passwd are 644",
+      "CIS Benchmark 6.1.3: Ensure permissions on /etc/shadow are 640",
+      "NIST 800-53 AC-3: Access Enforcement"
+    ],
+    "verification_command": "stat -c '%a %n' /etc/passwd /etc/shadow",
+    "expected_output": "644 /etc/passwd and 640 /etc/shadow (or stricter)",
+    "hints": [
+      "Always use -xdev with find to avoid crossing into virtual filesystems",
+      "Compare SUID binary list against a known-good baseline - new entries need investigation",
+      "World-writable WITHOUT sticky bit is the dangerous combination; sticky bit makes it safe",
+      "chmod 644 /etc/passwd AND chmod 640 /etc/shadow are the two most important permission fixes"
+    ],
+    "next_steps": [
+      "Task 145: User account hardening",
+      "Task 146: SSH hardening review",
+      "Task 148: Comprehensive CIS hardening checklist"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "medium_review",
+    "prerequisites": ["hardening_141", "iam_075", "foundation_036"],
+    "wsl_compatible": true,
+    "wsl_notes": "Filesystem hardening works fully in WSL2. The SUID binary set will be smaller than on a full server. The permission-fixing commands work identically."
+  },
+  {
+    "task_id": "hardening_145",
+    "concept_id": "user_account_hardening",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 145,
+    "title": "User Account Hardening",
+    "what": "Apply systematic user account hardening: lock unused accounts, set password aging policies, remove unnecessary accounts, audit privileged group membership, and configure default account settings.",
+    "why": "Stale accounts, overly-permissive groups, and weak password policies are among the most exploited entry points. Hardening user accounts is directly addressing the most-targeted layer of a Linux system.",
+    "when": "Initial hardening. After a user account audit. CIS benchmark remediation. After staff changes. Regular access reviews. Building a secure baseline before deploying a system.",
+    "core_principle": "Every Account Must Be Justified - No account should exist without a current, documented reason. Hardened accounts limit the damage from credential theft.",
+    "career_relevance": {
+      "cloud_security": "IAM hygiene - unused accounts, over-permissioned groups, stale credentials - is a constant cloud security activity. Same principle at scale.",
+      "security_engineer": "Account hardening is a standard remediation deliverable after access reviews.",
+      "devsecops": "Service account minimisation and hardening in pipelines mirrors this exactly."
+    },
+    "instruction": "Apply user account hardening:\n1. Find accounts with no password aging configured: `sudo awk -F: '($5==\"\" || $5==99999) && $1 != \"root\" {print $1}' /etc/shadow 2>/dev/null`\n2. Find accounts with empty passwords (critical): `sudo awk -F: '$2==\"\" {print $1}' /etc/shadow 2>/dev/null`\n3. Find system accounts with login shells (should use nologin): `awk -F: '$3 < 1000 && $3 > 0 && $7 !~ /nologin|false/ {print $1, $7}' /etc/passwd`\n4. Check for UID 0 accounts besides root: `awk -F: '$3==0 {print $1}' /etc/passwd`\n5. Audit privileged group membership: `getent group sudo wheel adm shadow 2>/dev/null`\n6. Apply password aging to all regular accounts (CIS recommendation): `sudo awk -F: '$3>=1000 && $3!=65534 {print $1}' /etc/passwd | while read u; do sudo chage --maxdays 365 --warndays 14 --inactive 30 $u 2>/dev/null; done && echo 'aging applied'`\n7. Lock inactive accounts: `sudo awk -F: '$3>=1000 && $3!=65534 {print $1}' /etc/passwd | while read u; do sudo usermod --expiredate 1 $u 2>/dev/null; done && echo 'accounts set to require review'`\n8. Immediately undo step 7 to avoid locking yourself out: `sudo usermod --expiredate '' $USER && echo 'your account restored'`",
+    "command_hint": "sudo awk -F: '$2==\"\" {print $1}' /etc/shadow 2>/dev/null && awk -F: '$3==0 {print $1}' /etc/passwd",
+    "filesystem_paths": [
+      {
+        "path": "/etc/shadow",
+        "purpose": "Password aging and lock state for all accounts",
+        "security_significance": "The ground truth for account security state",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/passwd",
+        "purpose": "Account definitions including shells",
+        "security_significance": "System accounts with login shells are unnecessary risk",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Default account aging settings for new accounts",
+        "security_significance": "PASS_MAX_DAYS, PASS_MIN_DAYS, PASS_WARN_AGE apply to new accounts",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Empty passwords are an immediate critical finding - no authentication required",
+      "System accounts with login shells are unnecessary privilege that attackers can exploit",
+      "More than one UID 0 account means a hidden root - critical finding",
+      "Excessive sudo/wheel membership means too many people have privileged access"
+    ],
+    "common_mistakes": [
+      "Locking your own account during bulk hardening operations",
+      "Setting max password age without a warning period",
+      "Forgetting to check both UID and shell when auditing system accounts",
+      "Not documenting which accounts were locked and why"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 5: Access, Authentication and Authorization",
+      "CIS Benchmark 5.4.1.1: Ensure password expiration is 365 days or less",
+      "CIS Benchmark 5.4.2: Ensure system accounts are secured",
+      "NIST 800-53 AC-2: Account Management"
+    ],
+    "verification_command": "sudo awk -F: '$2==\"\" {print $1}' /etc/shadow 2>/dev/null | wc -l",
+    "expected_output": "0 - no accounts with empty passwords",
+    "hints": [
+      "Empty passwords are the single most critical user account finding",
+      "System accounts (UID < 1000) should use /usr/sbin/nologin or /bin/false as their shell",
+      "Only root should have UID 0 - any other is a critical finding",
+      "Apply aging to all regular user accounts as a baseline control"
+    ],
+    "next_steps": [
+      "Task 146: SSH hardening deep review",
+      "Task 147: Audit logging with auditd",
+      "Task 148: Comprehensive CIS hardening checklist"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "medium_review",
+    "prerequisites": ["hardening_141", "iam_044", "iam_049"],
+    "wsl_compatible": true,
+    "wsl_notes": "User account hardening works fully in WSL2. Be careful with the bulk aging commands - only apply to test accounts in WSL to avoid locking yourself out."
+  },
+  {
+    "task_id": "hardening_146",
+    "concept_id": "ssh_hardening",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 146,
+    "title": "SSH Hardening - Full CIS Configuration",
+    "what": "Apply a complete, CIS-aligned SSH server hardening configuration: authentication settings, protocol restrictions, session controls, algorithm hardening, and logging. Produce a hardened sshd_config drop-in.",
+    "why": "SSH is the most attacked service on the internet and the primary remote entry point to any Linux server. Applying the full CIS SSH hardening checklist closes the most exploitable configuration gaps. This is one of the most consequential hardening tasks you will do.",
+    "when": "Initial server setup. CIS remediation. Before any internet-exposed deployment. After a Lynis audit flags SSH findings. Building golden images.",
+    "core_principle": "Default SSH Is Not Hardened SSH - The default configuration prioritises compatibility. Hardened SSH prioritises security. Every default must be explicitly evaluated.",
+    "career_relevance": {
+      "cloud_security": "Hardened SSH configuration is baked into every cloud golden image. Knowing the full CIS-aligned config is expected knowledge.",
+      "security_engineer": "SSH hardening is a standard deliverable. Knowing every relevant setting demonstrates depth.",
+      "devsecops": "SSH hardening is codified in Ansible/Puppet/Terraform. Writing correct config management code requires knowing what each setting does."
+    },
+    "instruction": "Build a complete CIS-aligned SSH hardening configuration:\n1. View current effective config: `sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|passwordauth|pubkeyauth|protocol|maxauthtries|clientalive|x11|allowagent|permittunnel|ignoreuserknownhosts|logingrace|banner'`\n2. Understand a complete hardened sshd_config drop-in:\n```\ncat <<'EOF'\n# CIS-aligned SSH hardening\nProtocol 2\nPermitRootLogin no\nPasswordAuthentication no\nPubkeyAuthentication yes\nPermitEmptyPasswords no\nMaxAuthTries 3\nLoginGraceTime 60\nClientAliveInterval 300\nClientAliveCountMax 0\nX11Forwarding no\nAllowAgentForwarding no\nAllowTcpForwarding no\nPermitTunnel no\nIgnoreRhosts yes\nHostbasedAuthentication no\nBanner /etc/issue.net\nLogLevel VERBOSE\nSyslogFacility AUTH\nPrintLastLog yes\nTCPKeepAlive no\nUsePrivilegeSeparation sandbox\nEOF\n```\n3. Validate what you have vs what is recommended: `sudo sshd -T 2>/dev/null | grep -iE 'x11forwarding|allowagentforwarding|permitemptypasswords|loglevel'`\n4. Create a drop-in (non-destructive): `sudo tee /etc/ssh/sshd_config.d/99-cis-hardening.conf <<'EOF'\nPermitRootLogin no\nPermitEmptyPasswords no\nMaxAuthTries 3\nLoginGraceTime 60\nX11Forwarding no\nAllowAgentForwarding no\nLogLevel VERBOSE\nEOF`\n5. Validate: `sudo sshd -t && echo 'syntax OK'`\n6. See effective config: `sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|maxauthtries|x11forward|logingrace|loglevel'`\n7. Clean up test drop-in: `sudo rm /etc/ssh/sshd_config.d/99-cis-hardening.conf`",
+    "command_hint": "sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|passwordauth|maxauthtries|x11forward|logingrace'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Main SSH server configuration",
+        "security_significance": "Every line here defines the remote access security posture",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config.d/",
+        "purpose": "Drop-in overrides - the correct place for hardening additions",
+        "security_significance": "Files here override the main config - drop-ins are the clean way to harden without editing main config",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/issue.net",
+        "purpose": "Pre-login SSH banner",
+        "security_significance": "Legal notice banner - required by many compliance frameworks before login",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "AllowAgentForwarding no prevents agent hijacking from a compromised server",
+      "AllowTcpForwarding no prevents using SSH as an unauthorized tunnel",
+      "LogLevel VERBOSE logs key fingerprints - critical for forensics",
+      "ClientAliveCountMax 0 with ClientAliveInterval 300 terminates dead sessions after 5 minutes"
+    ],
+    "common_mistakes": [
+      "Disabling PasswordAuthentication before confirming key auth works",
+      "Setting AllowTcpForwarding no and breaking legitimate port forwarding workflows",
+      "Not testing the drop-in file with sshd -t before restarting",
+      "Applying hardening to a remote server without keeping the existing session open"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 5.1: Configure SSH Server (comprehensive)",
+      "NIST 800-53 AC-17: Remote Access",
+      "DISA STIG: SSH Server Security Technical Implementation Guide",
+      "Mozilla OpenSSH server configuration guide"
+    ],
+    "verification_command": "sudo sshd -t 2>/dev/null && sudo sshd -T 2>/dev/null | grep -c 'no' || echo 0",
+    "expected_output": "Syntax OK plus count of settings explicitly set to 'no' (each one is a security restriction)",
+    "hints": [
+      "Use sshd_config.d/ drop-in files - non-destructive and easy to audit",
+      "sshd -T shows the EFFECTIVE config including defaults - always check this",
+      "Always sshd -t before touching sshd on a remote server",
+      "ClientAliveCountMax 0 = disconnect after first missed keepalive - very strict"
+    ],
+    "next_steps": [
+      "Task 147: Audit logging with auditd",
+      "Task 148: Comprehensive CIS hardening checklist",
+      "Task 149: AppArmor - mandatory access control"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "medium_review",
+    "prerequisites": ["hardening_141", "iam_055", "dataprot_134"],
+    "wsl_compatible": true,
+    "wsl_notes": "SSH hardening configuration and validation works in WSL2 if openssh-server is installed. sshd -T and sshd -t both function. Apply the drop-in and validate - remove it after to keep your WSL config clean."
+  },
+  {
+    "task_id": "hardening_147",
+    "concept_id": "audit_logging",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 147,
+    "title": "Audit Logging with auditd",
+    "what": "Configure auditd for comprehensive security event logging: install and configure the audit daemon, write rules to watch identity files, privilege escalation, network configuration changes, and system calls. Read events with ausearch and aureport.",
+    "why": "auditd provides tamper-resistant, kernel-level audit logging that answers the questions standard logs cannot: who modified this file, who ran this command, which system calls were made. It is mandatory for many compliance frameworks and essential for forensic investigations.",
+    "when": "Initial server hardening. CIS compliance (Section 4 is entirely about logging). Before any security-sensitive operation you want auditable. Setting up a system that will handle sensitive data. Forensic investigation setup.",
+    "core_principle": "If It Is Not Logged, It Did Not Happen - Auditable systems can be investigated; unaudited systems cannot. auditd is the definitive record.",
+    "career_relevance": {
+      "cloud_security": "Cloud audit logs (CloudTrail, Azure Activity Log) are the cloud equivalent of auditd. Understanding auditd makes cloud audit logs concrete.",
+      "security_engineer": "Configuring and querying auditd is a daily activity in security-focused environments. CIS requires it.",
+      "devsecops": "auditd rules are codified into hardening playbooks. Writing and verifying them is standard DevSecOps work."
+    },
+    "instruction": "Configure and use auditd:\n1. Install and start: `sudo apt install -y auditd audispd-plugins 2>/dev/null && sudo systemctl enable --now auditd 2>/dev/null && sudo auditctl -s 2>/dev/null | head -5`\n2. View current rules: `sudo auditctl -l 2>/dev/null`\n3. Add core identity-monitoring rules:\n```\nsudo auditctl -w /etc/passwd -p wa -k identity\nsudo auditctl -w /etc/shadow -p wa -k identity\nsudo auditctl -w /etc/group -p wa -k identity\nsudo auditctl -w /etc/sudoers -p wa -k scope\nsudo auditctl -w /etc/sudoers.d/ -p wa -k scope\n```\n4. Add privilege use monitoring:\n```\nsudo auditctl -w /usr/bin/sudo -p x -k privileged\nsudo auditctl -w /usr/bin/su -p x -k privileged\nsudo auditctl -a always,exit -F arch=b64 -S setuid -k privileged\n```\n5. Trigger an event and find it: `sudo id && sudo ausearch -k privileged 2>/dev/null | tail -20`\n6. Summary report: `sudo aureport --summary 2>/dev/null | head -20`\n7. Account modification report: `sudo aureport -m 2>/dev/null | head -10`\n8. Make rules persistent: `sudo auditctl -l 2>/dev/null | grep -v 'No rules' | sudo tee /etc/audit/rules.d/hardening.rules && echo 'rules persisted'`",
+    "command_hint": "sudo auditctl -l 2>/dev/null && sudo aureport --summary 2>/dev/null | head -10",
+    "filesystem_paths": [
+      {
+        "path": "/etc/audit/rules.d/",
+        "purpose": "Persistent audit rule files loaded at boot",
+        "security_significance": "The durable audit policy - what gets logged across reboots",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/audit/audit.log",
+        "purpose": "The audit daemon log - kernel-level security events",
+        "security_significance": "The authoritative, tamper-resistant record of security events",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/audit/auditd.conf",
+        "purpose": "auditd configuration: log size, rotation, action on full",
+        "security_significance": "max_log_file_action should be keep_logs or rotate, not ignore",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "auditd captures events at the kernel level - harder to tamper with than syslog text files",
+      "Without auditd rules on /etc/passwd and /etc/sudoers, account and privilege changes leave no attributable trail",
+      "max_log_file_action=ROTATE is correct; IGNORE means logs are lost; HALT stops the system when full (too aggressive for most)",
+      "The audit trail is only as useful as the rules that generate it - write targeted rules"
+    ],
+    "common_mistakes": [
+      "Installing auditd without writing any rules - it runs but logs nothing useful",
+      "Writing rules that generate so much noise the log is unusable",
+      "Not persisting rules to /etc/audit/rules.d/ (lost on reboot)",
+      "Not testing ausearch queries before relying on them in an investigation"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 4: Logging and Auditing (extensive auditd rules required)",
+      "PCI-DSS 10.2: Implement audit trails for key events",
+      "NIST 800-53 AU-2/AU-12: Audit Events / Audit Record Generation",
+      "DISA STIG: comprehensive auditd rule requirements"
+    ],
+    "verification_command": "sudo auditctl -l 2>/dev/null | wc -l",
+    "expected_output": "Count of active audit rules (should be > 0 after configuration)",
+    "hints": [
+      "Core rules: watch /etc/passwd /etc/shadow /etc/sudoers with -p wa; watch sudo/su with -p x",
+      "ausearch -k KEY finds events by key; ausearch --start today limits to today",
+      "aureport --summary gives a quick overview; -m for modifications, -au for auth events",
+      "Rules in /etc/audit/rules.d/ are compiled by augenrules --load at boot"
+    ],
+    "next_steps": [
+      "Task 148: Comprehensive CIS hardening checklist",
+      "Task 149: AppArmor - mandatory access control",
+      "Task 150: Short review - hardening fundamentals"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["hardening_141", "iam_073"],
+    "wsl_compatible": false,
+    "wsl_notes": "auditd requires the kernel audit subsystem which is often unavailable in WSL2. Check with: sudo auditctl -s - if it fails, auditd cannot run in your WSL kernel. Practice on a Linux VM or cloud instance where full kernel audit support is available."
+  },
+  {
+    "task_id": "hardening_148",
+    "concept_id": "cis_benchmarks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 148,
+    "title": "Comprehensive CIS Hardening Checklist",
+    "what": "Run through the key CIS Level 1 hardening checks systematically: filesystem, services, network, logging, SSH, user accounts, and system maintenance. Score the system and identify the top remediations.",
+    "why": "Individual hardening tasks are easier to learn in isolation. Putting them together as a systematic checklist is how real hardening is done. This task builds the discipline of working through a benchmark rather than cherry-picking the easy items.",
+    "when": "Hardening a new system. Quarterly hardening reviews. Pre-deployment sign-off. Compliance audit preparation. Onboarding onto a system you have not hardened before.",
+    "core_principle": "Systematic Completeness - A hardening checklist applied completely is a defensible baseline. Selective hardening is a false sense of security.",
+    "career_relevance": {
+      "cloud_security": "CIS-hardened AMIs and images are a standard cloud security requirement. Knowing the checklist means knowing what is in those images.",
+      "security_engineer": "Running through the CIS checklist is a standard deliverable. Efficiency and accuracy both matter.",
+      "devsecops": "Automated CIS compliance scanning in pipelines replaces this manual process at scale - but you must understand the checks to validate the automation."
+    },
+    "instruction": "Systematic CIS Level 1 checklist:\n\n**Section 1: Filesystem**\n1. `stat -c '%a %n' /etc/passwd /etc/shadow /etc/group` (expect 644, 640, 644)\n2. `find / -xdev -perm -4000 -type f 2>/dev/null | wc -l` (baseline SUID count)\n3. `mount | grep -E 'nosuid|noexec|nodev' | wc -l` (hardened mounts)\n\n**Section 2: Services**\n4. `systemctl list-units --type=service --state=running 2>/dev/null | wc -l` (running service count)\n5. Check for unnecessary services: `systemctl is-active avahi-daemon cups 2>/dev/null`\n\n**Section 3: Network**\n6. `sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null`\n7. `ss -tln | grep -cE '0.0.0.0|\\[::\\]'` (externally exposed services)\n\n**Section 4: Logging**\n8. `systemctl is-active rsyslog syslog 2>/dev/null` (logging service active?)\n9. `sudo auditctl -l 2>/dev/null | wc -l` (audit rules configured?)\n\n**Section 5: SSH**\n10. `sudo grep -iE 'permitrootlogin|passwordauth' /etc/ssh/sshd_config`\n11. `sudo sshd -t && echo 'sshd config valid'`\n\n**Section 6: User Accounts**\n12. `awk -F: '$3==0 {print $1}' /etc/passwd` (only root should appear)\n13. `sudo awk -F: '$2==\"\" {print $1}' /etc/shadow 2>/dev/null` (no empty passwords)\n14. `grep ENCRYPT_METHOD /etc/login.defs`\n\n**Section 7: System**\n15. `sysctl kernel.randomize_va_space kernel.dmesg_restrict 2>/dev/null`\n16. `sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'`\n\nWrite a checklist scorecard: for each section, note PASS/FAIL/PARTIAL and one top finding.",
+    "command_hint": "stat -c '%a %n' /etc/passwd /etc/shadow && sysctl net.ipv4.ip_forward kernel.randomize_va_space 2>/dev/null && awk -F: '$3==0{print $1}' /etc/passwd",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "CIS Section 6 check - permissions and UID 0",
+        "security_significance": "Central identity file - permissions and content both audited",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/sys/",
+        "purpose": "CIS Section 1 and 3 - kernel parameter current state",
+        "security_significance": "Ground truth for all sysctl-based hardening checks",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A partial CIS Level 1 pass is better than no hardening but leaves documented gaps",
+      "The Lynis hardening index is the fastest summary metric for overall posture",
+      "Section 6 failures (empty passwords, extra UID 0) are always the highest priority",
+      "Network section failures (ip_forward=1, redirects=1) directly enable attacks"
+    ],
+    "common_mistakes": [
+      "Recording PASS without actually running the check",
+      "Treating a PARTIAL as a PASS",
+      "Not recording findings in a way that tracks remediation",
+      "Stopping at easy wins and not addressing the hard findings"
+    ],
+    "industry_standards": [
+      "CIS Benchmark for Ubuntu Linux - complete level 1 requirements",
+      "NIST 800-53 CM-6: Configuration Settings",
+      "PCI-DSS 2.2: System configuration standards",
+      "ISO 27001 A.12.5: Control of operational software"
+    ],
+    "verification_command": "sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index' || echo 'run lynis for overall score'",
+    "expected_output": "Lynis hardening index score (target: >70 for a well-hardened system)",
+    "hints": [
+      "Work section by section - do not jump around",
+      "Record findings as you go - the scorecard is the deliverable",
+      "Section 6 failures (empty passwords, extra UID 0) are always remediated first",
+      "Lynis gives the same checks automatically - use it to verify your manual work"
+    ],
+    "next_steps": [
+      "Task 149: AppArmor - mandatory access control",
+      "Task 150: Short review - hardening fundamentals",
+      "Task 155: Medium review - comprehensive hardening"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 20,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["hardening_142", "hardening_143", "hardening_144", "hardening_145", "hardening_146", "hardening_147"],
+    "wsl_compatible": true,
+    "wsl_notes": "All checklist commands run in WSL2. Some checks will show different results (e.g. no full-disk encryption, fewer services). The systematic methodology is what matters - it transfers directly to real servers."
+  },
+  {
+    "task_id": "hardening_149",
+    "concept_id": "mandatory_access_control",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 149,
+    "title": "AppArmor - Mandatory Access Control",
+    "what": "Understand and use AppArmor: the Linux Mandatory Access Control (MAC) framework. Check profile status, understand enforcing vs complaining mode, inspect a profile, and see how AppArmor constrains a process beyond DAC permissions.",
+    "why": "Discretionary Access Control (permissions, sudo) can be bypassed if a process is compromised. Mandatory Access Control adds a second layer that the process itself cannot override - even root. AppArmor profiles define exactly what a process is allowed to do, and anything not explicitly allowed is denied.",
+    "when": "Hardening high-value services (web servers, databases, SSH). After installing software that will run with elevated privileges. CIS benchmark compliance. Building defence-in-depth beyond standard permissions.",
+    "core_principle": "Constrain the Process, Not Just the User - MAC limits what a running process can do regardless of the user running it. A compromised web server constrained by AppArmor cannot read /etc/shadow even running as root.",
+    "career_relevance": {
+      "cloud_security": "Container security (seccomp, AppArmor, SELinux profiles in Kubernetes) is MAC applied to workloads. This is foundational container security knowledge.",
+      "security_engineer": "AppArmor/SELinux hardening is a standard hardening deliverable. Understanding profiles and enforcement is expected.",
+      "devsecops": "Writing AppArmor profiles for containerised services and verifying enforcement in pipelines is standard DevSecOps practice."
+    },
+    "instruction": "Explore AppArmor:\n1. Check AppArmor status: `sudo aa-status 2>/dev/null | head -20`\n2. Understand the output: profiles loaded, profiles in enforce mode, profiles in complain mode, unconfined processes\n3. List loaded profiles: `sudo apparmor_status 2>/dev/null | grep -E 'profiles are|enforce|complain' | head -5`\n4. Inspect a profile: `cat /etc/apparmor.d/usr.sbin.sshd 2>/dev/null | head -40 || ls /etc/apparmor.d/ | head -10`\n5. Understand profile syntax: capability lines, file rules (r/w/x/m/l/k), network rules, deny rules\n6. Check a process is confined: `ps aux | grep sshd | head -3` then `sudo aa-status 2>/dev/null | grep sshd`\n7. Put a profile in complain mode (logs violations without blocking): `sudo aa-complain /usr/sbin/sshd 2>/dev/null && sudo aa-status 2>/dev/null | grep sshd`\n8. Return to enforce: `sudo aa-enforce /usr/sbin/sshd 2>/dev/null && sudo aa-status 2>/dev/null | grep sshd`\n9. Understand unconfined processes - they are not protected by AppArmor: `sudo aa-status 2>/dev/null | grep -A5 'unconfined'`",
+    "command_hint": "sudo aa-status 2>/dev/null | head -15 || echo 'AppArmor not active - check: sudo systemctl status apparmor'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/apparmor.d/",
+        "purpose": "AppArmor profile definitions for confined processes",
+        "security_significance": "Each profile defines the security boundary for one service - audit these carefully",
+        "is_critical": true
+      },
+      {
+        "path": "/sys/kernel/security/apparmor/",
+        "purpose": "Kernel AppArmor state",
+        "security_significance": "The kernel interface for AppArmor - enforcement status is reflected here",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/syslog",
+        "purpose": "AppArmor violations are logged here (in complain mode)",
+        "security_significance": "Violations in complain mode reveal what a process would be blocked from doing in enforce mode",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Enforce mode blocks and logs violations - this is the production setting",
+      "Complain mode only logs - useful for profile development but provides no actual protection",
+      "Unconfined processes are not protected by AppArmor regardless of whether AppArmor is running",
+      "A compromised process in enforce mode is limited to exactly what its profile allows - a major breach containment control"
+    ],
+    "common_mistakes": [
+      "Leaving profiles in complain mode in production - they log but do not protect",
+      "Not checking which processes are unconfined - they are the MAC blind spots",
+      "Writing overly permissive profiles that do not actually constrain the process",
+      "Disabling AppArmor entirely because a profile causes a service issue (fix the profile instead)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark: Ensure AppArmor is installed and profiles are enforcing",
+      "NIST 800-53 AC-3 / AC-6: Access Enforcement / Least Privilege",
+      "Container Security: Kubernetes PodSecurityContext appArmorProfile",
+      "MITRE ATT&CK T1548: MAC bypass techniques"
+    ],
+    "verification_command": "sudo aa-status 2>/dev/null | grep -E 'profiles are loaded|profiles in enforce mode' | head -2",
+    "expected_output": "Count of loaded profiles and profiles in enforce mode - on Ubuntu, typically 30+ profiles loaded with most in enforce mode",
+    "hints": [
+      "aa-status shows the overall picture; aa-enforce and aa-complain switch individual profiles",
+      "Complain mode = development/testing; Enforce mode = production",
+      "Unconfined processes are the AppArmor blind spots - investigate any critical service that is unconfined",
+      "AppArmor violations appear in syslog with 'apparmor=\"DENIED\"'"
+    ],
+    "next_steps": [
+      "Task 150: Short review - hardening fundamentals",
+      "Task 151: SELinux concepts",
+      "Task 155: Medium review - comprehensive hardening"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 15,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_141", "hardening_143"],
+    "wsl_compatible": true,
+    "wsl_notes": "AppArmor is available in WSL2 Ubuntu but may not be fully enabled. Check with: sudo aa-status. If AppArmor is not active, you can still read profiles in /etc/apparmor.d/ and understand the model. Full enforcement testing is better on a real Ubuntu VM."
+  },
+  {
+    "task_id": "hardening_150",
+    "concept_id": "cis_benchmarks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 150,
+    "title": "Short Review: Hardening Fundamentals",
+    "what": "A brisk consolidation of Phase 5's opening concepts - CIS benchmarks, kernel parameters, service minimisation, filesystem hardening, account hardening, SSH hardening, auditd, and AppArmor - confirming the building blocks before deeper hardening topics.",
+    "why": "Ten tasks into Phase 5, a quick pass over what has been covered confirms the fundamentals are solid before the phase builds toward compliance frameworks and advanced hardening techniques. Gaps found now are quick to address.",
+    "when": "Mid-phase review. Pre-interview hardening refresher. Quick self-assessment. Before any systematic hardening exercise.",
+    "core_principle": "Foundation First - Advanced hardening builds on basic hardening. Confirm the foundation before layering on top of it.",
+    "career_relevance": {
+      "cloud_security": "Cloud security engineers are expected to know the full hardening stack fluently. Rapid recall confirms readiness.",
+      "security_engineer": "Hardening knowledge breadth is tested in interviews. Quick, accurate answers signal competence.",
+      "devsecops": "Hardening codification requires fluent knowledge of what each control does. Recall speed matters in collaborative work."
+    },
+    "instruction": "Rapid hardening fundamentals review - answer then verify:\n\n1. Q: What does a CIS Level 1 vs Level 2 recommendation mean? (L1=high value/low impact, L2=defence in depth/potential impact) Verify: `sudo lynis show version 2>/dev/null || echo 'recall the distinction'`\n2. Q: Most impactful single kernel parameter for exploit mitigation? (kernel.randomize_va_space=2 - full ASLR) Verify: `sysctl kernel.randomize_va_space`\n3. Q: How do you disable AND stop a service in one command? (systemctl disable --now servicename) Verify: `systemctl is-active avahi-daemon 2>/dev/null`\n4. Q: What are the correct permissions for /etc/shadow? (640 or stricter) Verify: `stat -c '%a' /etc/shadow`\n5. Q: Three critical user account findings? (empty passwords, extra UID 0, system accounts with login shells)\n   Verify: `awk -F: '$3==0{print $1}' /etc/passwd`\n6. Q: Which auditd key should watch /etc/sudoers? (-k scope) Verify: `sudo auditctl -l 2>/dev/null | grep sudoers`\n7. Q: AppArmor enforce vs complain mode - difference? (enforce blocks, complain only logs - enforce is production)\n   Verify: `sudo aa-status 2>/dev/null | grep 'enforce mode' | head -1`\n8. Q: What does -xdev do in a find command? (prevents crossing filesystem boundaries - stops scanning /proc /sys etc)\n   Verify: `find / -xdev -name 'passwd' 2>/dev/null | head -3`\n\nSelf-score: 8 questions; under 6 confident - revisit those tasks.",
+    "command_hint": "sysctl kernel.randomize_va_space && stat -c '%a' /etc/shadow && awk -F: '$3==0{print $1}' /etc/passwd",
+    "filesystem_paths": [
+      {
+        "path": "/proc/sys/kernel/randomize_va_space",
+        "purpose": "ASLR setting - the most impactful single exploit-mitigation parameter",
+        "security_significance": "Should be 2 on any hardened system",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Permission check - critical file permissions are a foundation hardening check",
+        "security_significance": "640 or stricter required; wrong permissions are an immediate finding",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "ASLR=2 makes heap/stack/library address prediction exponentially harder for exploits",
+      "Empty passwords make any account trivially compromisable",
+      "AppArmor complain mode provides zero protection - enforce is always the production setting",
+      "-xdev in find is critical for correctness - without it find scans virtual filesystems and never finishes"
+    ],
+    "common_mistakes": [
+      "Recalling the concept but not the exact syntax or value",
+      "Confusing enable/disable (boot) with start/stop (now)",
+      "Thinking AppArmor in complain mode counts as MAC protection - it does not"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Level 1 and Level 2 distinction",
+      "CIS Benchmark Section 6.1: Key file permission requirements",
+      "NIST 800-53 CM-6, CM-7, AU-2: Configuration, Least Functionality, Audit Events"
+    ],
+    "verification_command": "sysctl kernel.randomize_va_space && stat -c '%a' /etc/shadow",
+    "expected_output": "kernel.randomize_va_space = 2 and shadow permissions 640 or stricter on a hardened system",
+    "hints": [
+      "Honest self-score - under 6/8 confident means targeted review before continuing",
+      "The three user-account findings (empty passwords, UID 0 duplicates, system accounts with shells) come up in every interview",
+      "AppArmor enforce=production, complain=development - a common interview question",
+      "-xdev is one of those small things that separates someone who has actually run find on a real system"
+    ],
+    "next_steps": [
+      "Task 151: SELinux concepts",
+      "Task 152: Compliance frameworks overview",
+      "Task 155: Medium review - comprehensive hardening"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["hardening_142", "hardening_143", "hardening_144", "hardening_145", "hardening_146", "hardening_147", "hardening_148", "hardening_149"],
+    "wsl_compatible": true,
+    "wsl_notes": "All verification commands work in WSL2. Some values will differ from a fully-hardened server but the concepts being recalled are what matter."
+  }
+]

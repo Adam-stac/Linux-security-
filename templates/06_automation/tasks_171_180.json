@@ -1,0 +1,653 @@
+[
+  {
+    "task_id": "auto_171",
+    "concept_id": "bash_scripting",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 171,
+    "title": "Safe Bash Scripting for Security",
+    "what": "Write security-focused bash scripts with safe practices: set -euo pipefail, input validation, error handling, logging, and cleanup traps. These foundations make every security script reliable.",
+    "why": "A security script that silently fails, accepts injected input, or leaves sensitive temp files behind is itself a vulnerability. Safe scripting discipline makes automation trustworthy — and trustworthy automation is the only kind worth running.",
+    "when": "Writing any security script. Building hardening automation. Creating monitoring tools. Any time security logic must be repeatable and reliable.",
+    "core_principle": "Security Scripts Must Be Secure — A script that checks security but can be exploited or silently fails is worse than no script. Write it right from the start.",
+    "career_relevance": {
+      "cloud_security": "Cloud security automation (Lambda, Cloud Functions, CLI scripts) follows identical safe-scripting patterns.",
+      "security_engineer": "Security engineers write scripts constantly. Safe, reliable scripting is baseline competence.",
+      "devsecops": "Pipeline scripts ARE the security. Writing them correctly is the core of the role."
+    },
+    "instruction": "Practice safe bash scripting:\n1. Create a well-structured template:\n```\ncat > /tmp/sec_template.sh << 'SCRIPT'\n#!/bin/bash\nset -euo pipefail  # exit on error, unset var, pipe failure\n\nSCRIPT_NAME=$(basename \"$0\")\n\n# Input validation\nvalidate_username() {\n    local u=\"$1\"\n    [[ \"$u\" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo \"ERROR: invalid username: $u\"; exit 1; }\n}\n\n# Logging\nlog() { echo \"[$(date '+%Y-%m-%d %H:%M:%S')] $*\"; }\n\n# Cleanup on exit\ncleanup() { rm -f /tmp/sec_tmp_* 2>/dev/null; }\ntrap cleanup EXIT\n\n# Require argument\nUSER_TO_CHECK=\"${1:-}\"\n[ -z \"$USER_TO_CHECK\" ] && { echo \"Usage: $SCRIPT_NAME <username>\"; exit 1; }\nvalidate_username \"$USER_TO_CHECK\"\n\nlog \"Checking user: $USER_TO_CHECK\"\nid \"$USER_TO_CHECK\" 2>/dev/null && echo \"User exists\" || { echo \"User not found\"; exit 1; }\nSCRIPT\nchmod 700 /tmp/sec_template.sh\n```\n2. Test happy path: `bash /tmp/sec_template.sh $USER`\n3. Test input validation: `bash /tmp/sec_template.sh 'bad user!!!'`\n4. Test missing arg: `bash /tmp/sec_template.sh`\n5. Understand each directive:\n   - `set -e` exits on any error\n   - `set -u` errors on unset variable (catches typos like $PAHT)\n   - `set -o pipefail` propagates pipe failures (grep | wc -l fails if grep fails)\n6. Cleanup: `rm /tmp/sec_template.sh`",
+    "command_hint": "bash -c 'set -euo pipefail; echo safety directives work'",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/",
+        "purpose": "Where security scripts should write their audit trail",
+        "security_significance": "Scripts that log their actions are auditable; silent scripts are not",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "set -euo pipefail prevents silent partial failures that leave a system in an unknown state",
+      "Input validation prevents argument injection attacks against the script",
+      "trap cleanup EXIT ensures sensitive temp files are removed even on failure",
+      "Logging every significant action creates an audit trail for the automation itself"
+    ],
+    "common_mistakes": [
+      "Omitting set -euo pipefail for 'simplicity' — gets silent failures instead",
+      "Not validating external input before using it in commands",
+      "Scripts that never log what they changed — no audit trail",
+      "Forgetting cleanup on failure — temp files with sensitive data left on disk"
+    ],
+    "industry_standards": [
+      "Google Shell Style Guide: safe scripting practices",
+      "Shellcheck: static analysis for bash (shellcheck.net)",
+      "NIST 800-53 CM-6: Configuration automation best practices"
+    ],
+    "verification_command": "bash -c 'set -euo pipefail && echo \"safety directives functional\"'",
+    "expected_output": "safety directives functional",
+    "hints": [
+      "set -euo pipefail — memorise this triplet, put it in every script",
+      "Regex validation: [[ \"$var\" =~ pattern ]] is safe; avoid eval",
+      "trap cleanup EXIT runs cleanup on both success and failure",
+      "Test ALL paths: happy path, bad input, missing input, permission denied"
+    ],
+    "next_steps": [
+      "Task 172: Automated security checks script",
+      "Task 173: Log parsing and alerting",
+      "Task 174: Cron and scheduled security jobs"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_170", "foundation_032", "foundation_033"],
+    "wsl_compatible": true,
+    "wsl_notes": "Bash scripting works fully and identically in WSL2."
+  },
+  {
+    "task_id": "auto_172",
+    "concept_id": "automated_security_checks",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 172,
+    "title": "Automated Security Checks Script",
+    "what": "Build a daily automated security check script: combine the Phase 5 hardening verification pattern with severity ratings (CRITICAL/HIGH/MEDIUM/PASS), structured output, and exit codes that integrate with monitoring.",
+    "why": "The Phase 5 capstone was a manual assessment. Automating those same checks produces a control that runs continuously rather than once. The same knowledge — applied as code — converts assessment into monitoring.",
+    "when": "Setting up continuous compliance monitoring. Daily security health checks. Pre-deployment gate checks. Any time hardening must be continuously verified rather than manually assessed.",
+    "core_principle": "Continuous Assurance Over Point-in-Time Assessment — A script run daily is worth more than a manual check run annually. Automate the basics so human attention focuses on what automation cannot catch.",
+    "career_relevance": {
+      "cloud_security": "Automated compliance checks in cloud run continuously. Building and understanding them is core cloud security work.",
+      "security_engineer": "Automated security checks bridge assessment and monitoring — building them demonstrates operational depth.",
+      "devsecops": "Pre-deployment security gate checks are exactly this pattern. This is the job."
+    },
+    "instruction": "Build an automated security check script:\n```\ncat > /tmp/sec_daily.sh << 'SCRIPT'\n#!/bin/bash\nset -euo pipefail\n\nCRITICAL=0; HIGH=0; MEDIUM=0; PASS=0\n\ncrit() { echo \"  [CRITICAL] $1\"; ((CRITICAL++)); }\nhigh() { echo \"  [HIGH]     $1\"; ((HIGH++)); }\nmed()  { echo \"  [MEDIUM]   $1\"; ((MEDIUM++)); }\npass() { echo \"  [PASS]     $1\"; ((PASS++)); }\n\necho \"==== Daily Security Check: $(date) ====\"\n\necho \"\"\necho \"-- Accounts --\"\n[ \"$(awk -F: '$3==0{c++}END{print c}' /etc/passwd)\" -eq 1 ] \\\n    && pass \"Only root has UID 0\" || crit \"Extra UID 0 account\"\n[ \"$(sudo awk -F: '$2==\"\"{c++}END{print c+0}' /etc/shadow 2>/dev/null)\" -eq 0 ] \\\n    && pass \"No empty passwords\" || crit \"Empty password found\"\ngrep -qE 'SHA512|yescrypt' /etc/login.defs \\\n    && pass \"Secure password hashing\" || high \"Weak password hashing\"\n\necho \"\"\necho \"-- Kernel --\"\n[ \"$(sysctl -n kernel.randomize_va_space 2>/dev/null)\" = \"2\" ] \\\n    && pass \"ASLR=2\" || high \"ASLR not fully enabled\"\n[ \"$(sysctl -n net.ipv4.ip_forward 2>/dev/null)\" = \"0\" ] \\\n    && pass \"IP forwarding disabled\" || high \"IP forwarding enabled\"\n[ \"$(sysctl -n net.ipv4.tcp_syncookies 2>/dev/null)\" = \"1\" ] \\\n    && pass \"SYN cookies enabled\" || med \"SYN cookies disabled\"\n\necho \"\"\necho \"-- Filesystem --\"\n[ \"$(stat -c %a /etc/shadow 2>/dev/null)\" -le 640 ] \\\n    && pass \"/etc/shadow permissions OK\" || crit \"/etc/shadow too permissive\"\nWW=$(find / -xdev -type f -perm -0002 2>/dev/null | grep -vE '^/proc|^/sys|^/dev' | wc -l)\n[ \"$WW\" -eq 0 ] && pass \"No world-writable system files\" || high \"$WW world-writable file(s) found\"\n\necho \"\"\necho \"-- SSH --\"\nsudo sshd -T 2>/dev/null | grep -qi 'permitrootlogin no' \\\n    && pass \"SSH root login disabled\" || high \"SSH root login not restricted\"\n\necho \"\"\necho \"==== Results: $CRITICAL critical | $HIGH high | $MEDIUM medium | $PASS pass ====\"\n[ \"$CRITICAL\" -gt 0 ] && exit 2\n[ \"$HIGH\" -gt 0 ] && exit 1\nexit 0\nSCRIPT\nchmod 700 /tmp/sec_daily.sh\n```\n2. Run it: `sudo bash /tmp/sec_daily.sh; echo \"Exit code: $?\"`\n3. Understand exit codes: 0=all pass, 1=high findings, 2=critical findings\n4. Cleanup: `rm /tmp/sec_daily.sh`",
+    "command_hint": "sudo bash /tmp/sec_daily.sh 2>/dev/null; echo \"Exit: $?\"",
+    "filesystem_paths": [
+      {
+        "path": "/etc/cron.daily/",
+        "purpose": "Where daily security scripts can be deployed for automatic execution",
+        "security_significance": "Scripts here run as root — must be 700 and owned by root",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Structured exit codes (0/1/2) let monitoring systems alert without parsing output",
+      "CRITICAL/HIGH/MEDIUM ratings prioritise human response",
+      "Running daily catches configuration drift early",
+      "The script itself must be chmod 700 root-owned — a world-writable check script can be subverted"
+    ],
+    "common_mistakes": [
+      "No exit codes — calling scripts cannot tell if checks passed",
+      "Flat output with no severity — all findings look equally urgent",
+      "Not running the script regularly — a check that runs once is an assessment, not monitoring",
+      "Leaving the script world-readable — reveals security gaps to any user"
+    ],
+    "industry_standards": [
+      "NIST 800-53 CA-7: Continuous Monitoring",
+      "CIS Controls v8: Automated security monitoring",
+      "PCI-DSS 10.6: Daily log and security review (automation satisfies this)"
+    ],
+    "verification_command": "sudo bash /tmp/sec_daily.sh 2>/dev/null | grep -cE 'PASS|CRITICAL|HIGH|MEDIUM' || echo 'create the script first'",
+    "expected_output": "Count of check results",
+    "hints": [
+      "Exit codes: 0=clean, 1=high, 2=critical — standard for monitoring integration",
+      "CRITICAL/HIGH/MEDIUM are the triage layer — they tell ops what to fix first",
+      "Protect the script: chmod 700 owned by root — a tampered check always reports PASS",
+      "This pattern scales — add checks as you learn more controls"
+    ],
+    "next_steps": [
+      "Task 173: Log parsing and alerting",
+      "Task 174: Cron and scheduled security jobs",
+      "Task 175: Short review — scripting foundations"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["auto_171", "hardening_169"],
+    "wsl_compatible": true,
+    "wsl_notes": "The script runs in WSL2 — some checks (shadow, sshd -T) need sudo. Some kernel values may differ due to WSL's shared kernel; note those as WSL limitations."
+  },
+  {
+    "task_id": "auto_173",
+    "concept_id": "log_parsing",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 173,
+    "title": "Log Parsing and Alerting",
+    "what": "Build bash scripts that parse security logs: detect brute-force patterns by counting failures per source IP, find IPs with failures followed by success, and produce threshold-based alerts.",
+    "why": "Logs contain the evidence of attacks — but only if something reads them. Automated log parsing converts raw log volume into targeted alerts. Building this at the command-line level develops a deep understanding of the detection logic that SIEMs implement at scale.",
+    "when": "Building lightweight monitoring without a SIEM. Understanding how detection rules work before using commercial tools. Creating custom alerts for specific patterns. Detection engineering practice.",
+    "core_principle": "Logs Are Evidence — But Evidence Needs a Reader — Unread logs are as useful as no logs. Automated parsing makes logs actionable without humans reviewing every line.",
+    "career_relevance": {
+      "cloud_security": "CloudWatch alarms, Azure Monitor alerts, log-based metrics — all do exactly what this script does at cloud scale.",
+      "security_engineer": "Detection engineering starts with log patterns. Building the detector manually develops that understanding deeply.",
+      "devsecops": "Log-based alerting is a standard pipeline security component. Understanding the patterns is prerequisite to implementing them."
+    },
+    "instruction": "Build a brute-force detection script:\n```\ncat > /tmp/brute_detect.sh << 'SCRIPT'\n#!/bin/bash\nset -euo pipefail\n\nAUTH_LOG=\"${1:-/var/log/auth.log}\"\nTHRESHOLD=\"${2:-5}\"\n\n[ -r \"$AUTH_LOG\" ] || { echo \"ERROR: cannot read $AUTH_LOG\"; exit 1; }\n\necho \"=== Brute-Force Analysis: $(date) ===\"\necho \"Source: $AUTH_LOG | Threshold: $THRESHOLD failures\"\n\n# Top attacking IPs with alert threshold\necho \"\"\necho \"--- Failed Attempts by Source IP ---\"\ngrep -E 'Failed|Invalid user' \"$AUTH_LOG\" 2>/dev/null \\\n  | grep -oE 'from [0-9.]+' | awk '{print $2}' \\\n  | sort | uniq -c | sort -rn | head -15 \\\n  | while read count ip; do\n      if [ \"$count\" -ge \"$THRESHOLD\" ]; then\n          echo \"  *** ALERT *** $count failures from $ip\"\n      else\n          echo \"  $count failures from $ip\"\n      fi\n  done\n\n# IPs with failures THEN success = possible successful attack\necho \"\"\necho \"--- IPs with Failures Then Success (HIGH PRIORITY) ---\"\nFAIL_IPS=$(grep -E 'Failed|Invalid' \"$AUTH_LOG\" 2>/dev/null | grep -oE 'from [0-9.]+' | awk '{print $2}' | sort -u)\nSUCC_IPS=$(grep 'Accepted' \"$AUTH_LOG\" 2>/dev/null | grep -oE 'from [0-9.]+' | awk '{print $2}' | sort -u)\ncomm -12 <(echo \"$FAIL_IPS\") <(echo \"$SUCC_IPS\") | while read ip; do\n    echo \"  *** INVESTIGATE: $ip had failures then successful login ***\"\ndone || echo \"  None found\"\n\necho \"\"\necho \"Analysis complete\"\nSCRIPT\nchmod 700 /tmp/brute_detect.sh\n```\n2. Run it: `sudo bash /tmp/brute_detect.sh /var/log/auth.log 3 2>/dev/null`\n3. Understand `comm -12`: finds lines in BOTH sorted lists — the set-intersection tool\n4. Test with a lower threshold: `sudo bash /tmp/brute_detect.sh /var/log/auth.log 1 2>/dev/null`\n5. Cleanup: `rm /tmp/brute_detect.sh`",
+    "command_hint": "sudo grep -oE 'from [0-9.]+' /var/log/auth.log 2>/dev/null | sort | uniq -c | sort -rn | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Authentication log — the primary source for brute-force detection",
+        "security_significance": "Contains the evidence of every failed and successful login attempt",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Failures followed by success from the same IP is the credential-stuffing pattern — the most important correlation",
+      "Threshold tuning balances false positives (too low) against missed attacks (too high)",
+      "comm -12 is a powerful set-intersection — IPs in both failure AND success lists warrant immediate investigation",
+      "Analysing historical compressed logs (zcat *.gz) catches attacks missed in real time"
+    ],
+    "common_mistakes": [
+      "Only counting failures without correlating against successes — misses the most important finding",
+      "Threshold too low — alerts on users who mistype their password",
+      "Not checking all auth log variants (/var/log/secure on RHEL)",
+      "Forgetting to test the script with actual log data before scheduling it"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1110: Brute Force — detection logic for this technique",
+      "NIST 800-92: Log analysis for anomaly detection",
+      "PCI-DSS 10.6: Log review requirement"
+    ],
+    "verification_command": "sudo grep -c 'Failed\\|Invalid' /var/log/auth.log 2>/dev/null || echo 0",
+    "expected_output": "Count of failed authentication events — the raw material the script analyses",
+    "hints": [
+      "comm -12 finds lines in BOTH sorted files — the critical correlation between failures and successes",
+      "Always also check the syslog for auth events that may not appear in auth.log",
+      "Tune threshold based on environment — 5 may be too low for a busy shared server",
+      "Extend to check compressed historical logs: zcat /var/log/auth.log.*.gz | grep ..."
+    ],
+    "next_steps": [
+      "Task 174: Cron and scheduled security jobs",
+      "Task 175: Short review — scripting foundations",
+      "Task 176: File integrity monitoring script"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["auto_171", "foundation_016", "foundation_031"],
+    "wsl_compatible": true,
+    "wsl_notes": "Log parsing works in WSL2. auth.log may be sparse if no SSH server is receiving traffic — the script logic is fully testable, point it at /var/log/syslog or any log with relevant entries."
+  },
+  {
+    "task_id": "auto_174",
+    "concept_id": "cron_security",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 174,
+    "title": "Cron and Scheduled Security Jobs",
+    "what": "Configure cron jobs and systemd timers to schedule security automation. Understand cron timing syntax, cron security considerations, and how systemd timers improve on cron for security work.",
+    "why": "Automation that runs on demand is not a control — it is a manual process with extra steps. Scheduling converts a script into a control. Every security check you have built in Phase 6 becomes a real control only when it runs on a regular schedule.",
+    "when": "After building security scripts. Setting up continuous monitoring. Establishing a daily/weekly security check cadence. Replacing manual processes with reliable automation.",
+    "core_principle": "Scheduled Automation Is the Control — A security script that runs on demand is a tool. A script that runs on a schedule is a control. Schedule the basics.",
+    "career_relevance": {
+      "cloud_security": "Cloud event-driven security (Lambda timer, Azure Function schedule, GCP Cloud Scheduler) is cron at cloud scale.",
+      "security_engineer": "Operationalising security checks through scheduling is what turns assessment into monitoring.",
+      "devsecops": "Scheduled pipeline stages, nightly security scans, periodic compliance checks — this is the pattern."
+    },
+    "instruction": "Configure and secure cron for security automation:\n1. View current user cron jobs: `crontab -l 2>/dev/null || echo 'no crontab'`\n2. View system cron: `cat /etc/crontab | grep -vE '^#|^$' && ls /etc/cron.d/ /etc/cron.daily/`\n3. Understand timing syntax: `minute hour day month weekday command` — * means any\n   - `0 6 * * *` = 6am daily\n   - `*/15 * * * *` = every 15 minutes\n   - `0 2 * * 0` = 2am every Sunday\n4. Create a test scheduled check:\n```\nmkdir -p /tmp/crontest\ncat > /tmp/crontest/daily_check.sh << 'EOF'\n#!/bin/bash\nset -euo pipefail\necho \"[$(date)] Security check running\" >> /tmp/crontest/check.log\nawk -F: '$3==0{print $1}' /etc/passwd >> /tmp/crontest/check.log\nEOF\nchmod 700 /tmp/crontest/daily_check.sh\n```\n5. Add to crontab (runs at 6am): `(crontab -l 2>/dev/null; echo '0 6 * * * /tmp/crontest/daily_check.sh') | crontab -`\n6. Verify: `crontab -l`\n7. Audit cron security: `stat -c '%a %U %n' /etc/crontab /etc/cron.d/ 2>/dev/null`\n8. Systemd timer alternative: `systemctl list-timers --all 2>/dev/null | head -10`\n9. Remove test cron: `crontab -r 2>/dev/null; rm -rf /tmp/crontest`",
+    "command_hint": "systemctl list-timers --all 2>/dev/null | head -8 && stat -c '%a %n' /etc/crontab 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/crontab",
+        "purpose": "System-wide cron — must be 600 root-owned",
+        "security_significance": "World-writable crontab = privilege escalation; all scripts it runs execute as specified user",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/cron.d/",
+        "purpose": "System cron drop-in directory",
+        "security_significance": "Audit for unexpected entries — each file runs scheduled jobs",
+        "is_critical": true
+      },
+      {
+        "path": "/var/spool/cron/crontabs/",
+        "purpose": "Per-user crontab storage",
+        "security_significance": "User crontabs persist after account deletion — orphaned crons are persistence mechanisms",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "World-writable cron scripts that run as root are direct privilege escalation vectors",
+      "Cron runs with minimal PATH — use full paths (/usr/bin/find not find)",
+      "User crontabs persist after account deletion — clean them up during offboarding",
+      "systemd timers produce journald logs per-run — better auditing than cron"
+    ],
+    "common_mistakes": [
+      "Relative commands in cron that work interactively but fail when cron runs them",
+      "Cron output going nowhere — always redirect: >> /var/log/script.log 2>&1",
+      "Not testing cron jobs manually before scheduling",
+      "Leaving test cron jobs in place — they accumulate and create unexpected behaviour"
+    ],
+    "industry_standards": [
+      "CIS Benchmark: cron access control with /etc/cron.allow",
+      "NIST 800-53 AU-2: Automated audit event generation",
+      "MITRE ATT&CK T1053.003: Scheduled Task/Job: Cron (persistence technique)"
+    ],
+    "verification_command": "stat -c '%a %n' /etc/crontab 2>/dev/null",
+    "expected_output": "600 /etc/crontab — root-only on the system crontab",
+    "hints": [
+      "Cron format: minute hour day month weekday — memorise with 'minute and hour are the first two'",
+      "Always use full paths in cron: /usr/bin/grep not grep",
+      "Redirect output: /script.sh >> /var/log/script.log 2>&1 or you will never know if it failed",
+      "systemd timers are the modern replacement — they log to journald automatically"
+    ],
+    "next_steps": [
+      "Task 175: Short review — scripting foundations",
+      "Task 176: File integrity monitoring script",
+      "Task 177: User activity monitoring"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["auto_171", "foundation_023"],
+    "wsl_compatible": true,
+    "wsl_notes": "Cron works in WSL2 if the cron service is running (sudo service cron start). systemd timers require systemd to be enabled. Cron configuration and security concepts transfer directly to real servers."
+  },
+  {
+    "task_id": "auto_175",
+    "concept_id": "bash_scripting",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 175,
+    "title": "Short Review: Scripting Foundations",
+    "what": "A focused review of Phase 6's scripting foundations — safe bash practices, automated checks, log parsing, and scheduled execution — before advancing to more complex automation.",
+    "why": "Five tasks into Phase 6, a quick review confirms the scripting foundation is solid. Complex scripts built on shaky foundations produce unreliable security tools. Confirm the basics now.",
+    "when": "Mid-phase scripting review. Pre-interview bash scripting check. Before building any complex automation.",
+    "core_principle": "Foundation Quality Determines Automation Quality — Advanced automation built on shaky foundations produces unreliable security controls. Get the basics right.",
+    "career_relevance": {
+      "cloud_security": "Cloud scripting follows the same safe patterns. Scripting fluency is expected.",
+      "security_engineer": "Script quality is a security property — unreliable scripts are unreliable controls.",
+      "devsecops": "Pipeline code quality IS security quality. Foundations matter."
+    },
+    "instruction": "Quick scripting foundations review — answer then verify:\n\n1. Q: Three bash safety settings and what each does?\n   (set -e exits on error; set -u errors on unset var; set -o pipefail propagates pipe failures)\n   Verify: `bash -c 'set -euo pipefail; echo \"safety triplet works\"'`\n\n2. Q: How do you validate a username argument safely?\n   (regex: [[ \"$var\" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]])\n   Verify: `[[ 'alice' =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] && echo valid || echo invalid`\n\n3. Q: How do you clean up temp files on exit, even if the script fails?\n   (trap cleanup EXIT) Verify: `bash -c 'trap \"echo cleanup ran\" EXIT; echo body'`\n\n4. Q: Exit code convention for security check scripts? (0=all pass, 1=high findings, 2=critical)\n\n5. Q: How do you find IPs with failures AND successes in auth.log?\n   (comm -12 with two sorted unique IP lists)\n   Verify: `comm --help 2>/dev/null | head -5 || echo 'comm finds common lines between sorted files'`\n\n6. Q: Cron format for 3am every Sunday? (0 3 * * 0)\n   Verify: `echo '0 3 * * 0' | awk '{print NF\" fields\"}'`\n\n7. Q: Why must cron scripts use full paths?\n   (cron runs with minimal PATH — relative commands may not be found)\n\nSelf-score: 7 questions; under 5 confident — revisit those tasks.",
+    "command_hint": "bash -c 'set -euo pipefail && echo safety works'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/crontab",
+        "purpose": "Cron security checkpoint",
+        "security_significance": "Must be 600 root-owned — a key cron security requirement",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "set -euo pipefail prevents silent partial failures — critical for scripts making security changes",
+      "Input validation prevents injection via script arguments",
+      "Structured exit codes enable monitoring integration without parsing output"
+    ],
+    "common_mistakes": [
+      "Skipping set -euo pipefail 'for simplicity'",
+      "Not testing error paths",
+      "Relative paths in cron"
+    ],
+    "industry_standards": [
+      "Google Shell Style Guide",
+      "Shellcheck static analysis",
+      "NIST 800-53 CM-6: Configuration automation"
+    ],
+    "verification_command": "bash -c 'set -euo pipefail; echo \"bash safety directives functional\"'",
+    "expected_output": "bash safety directives functional",
+    "hints": [
+      "set -euo pipefail — in every script, no exceptions",
+      "comm -12 sorted-file-A sorted-file-B — the set-intersection pattern",
+      "Exit 0/1/2 make scripts integrate with monitoring",
+      "Under 5/7 confident — revisit the specific task before continuing"
+    ],
+    "next_steps": [
+      "Task 176: File integrity monitoring script",
+      "Task 177: User activity monitoring",
+      "Task 178: Network monitoring script"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 10,
+    "exposure_type": "short_review",
+    "prerequisites": ["auto_171", "auto_172", "auto_173", "auto_174"],
+    "wsl_compatible": true,
+    "wsl_notes": "All scripting checks work fully in WSL2."
+  },
+  {
+    "task_id": "auto_176",
+    "concept_id": "automated_security_checks",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 176,
+    "title": "File Integrity Monitoring Script",
+    "what": "Build a lightweight file integrity monitoring script using sha256sum: baseline critical files, detect changes on subsequent runs, and alert on deviations — the DIY version of AIDE.",
+    "why": "AIDE provides comprehensive FIM but requires installation. A sha256sum script provides the core function immediately, works everywhere bash exists, and teaches the underlying mechanism AIDE uses. Building it manually deepens understanding of what file integrity monitoring actually checks.",
+    "when": "Systems where AIDE is not installed. Quick integrity checks during incident response. Teaching FIM principles. Validating specific critical files in a targeted script.",
+    "core_principle": "Integrity Is a Comparison — You cannot detect change without a record of the original. Baseline first, then compare. Every deviation is a finding.",
+    "career_relevance": {
+      "cloud_security": "Cloud workload FIM uses hash-comparison at scale — this is the foundational implementation.",
+      "security_engineer": "Understanding FIM at implementation level deepens your ability to design and verify solutions.",
+      "devsecops": "Container image scanning checks integrity against a baseline — same principle, pipeline-automated."
+    },
+    "instruction": "Build a file integrity monitoring script:\n```\ncat > /tmp/fim.sh << 'SCRIPT'\n#!/bin/bash\nset -euo pipefail\n\nBASELINE=\"/tmp/fim_baseline.sha256\"\nFILES=\"/etc/passwd /etc/shadow /etc/group /etc/sudoers /etc/ssh/sshd_config\"\n\nif [ \"${1:-check}\" = \"baseline\" ]; then\n    echo \"Creating baseline: $(date)\"\n    sudo sha256sum $FILES 2>/dev/null > \"$BASELINE\"\n    chmod 600 \"$BASELINE\"\n    echo \"Baseline saved ($(wc -l < $BASELINE) files)\"\n    exit 0\nfi\n\n[ -f \"$BASELINE\" ] || { echo \"ERROR: no baseline — run: $0 baseline\"; exit 1; }\n\necho \"=== File Integrity Check: $(date) ===\"\nFAILED=0\n\nwhile read expected_hash file; do\n    current=$(sudo sha256sum \"$file\" 2>/dev/null | awk '{print $1}')\n    if [ -z \"$current\" ]; then\n        echo \"  [MISSING]  $file\"\n        ((FAILED++))\n    elif [ \"$current\" != \"$expected_hash\" ]; then\n        echo \"  [CHANGED]  $file  *** ALERT ***\"\n        ((FAILED++))\n    else\n        echo \"  [OK]       $file\"\n    fi\ndone < \"$BASELINE\"\n\necho \"\"\necho \"Result: $FAILED deviation(s) detected\"\n[ \"$FAILED\" -gt 0 ] && exit 1 || exit 0\nSCRIPT\nchmod 700 /tmp/fim.sh\n```\n2. Create baseline: `sudo bash /tmp/fim.sh baseline`\n3. Check (all should be OK): `sudo bash /tmp/fim.sh check`\n4. Simulate a change: `sudo chmod 644 /etc/shadow && sudo bash /tmp/fim.sh check`\n5. Restore: `sudo chmod 640 /etc/shadow`\n6. Re-check: `sudo bash /tmp/fim.sh check`\n7. Cleanup: `rm /tmp/fim.sh /tmp/fim_baseline.sha256`",
+    "command_hint": "sudo sha256sum /etc/passwd /etc/shadow /etc/sudoers 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/tmp/fim_baseline.sha256",
+        "purpose": "Hash baseline — must be root-owned and chmod 600",
+        "security_significance": "A tampered baseline defeats the FIM entirely — protect it, ideally store it offline",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The baseline is the trust anchor — it must be protected or stored read-only/offline",
+      "An attacker who can write the baseline file can hide their modifications",
+      "sha256sum detects content changes, not just timestamp changes",
+      "The script itself must be integrity-protected — a tampered FIM script is useless"
+    ],
+    "common_mistakes": [
+      "Leaving the baseline world-readable or world-writable",
+      "Baselining after a suspected compromise — baselining the tampered state as good",
+      "Not testing that the script actually detects a real content change",
+      "Forgetting to update the baseline after legitimate planned changes"
+    ],
+    "industry_standards": [
+      "PCI-DSS 11.5: Deploy file integrity monitoring",
+      "NIST 800-53 SI-7: Software, Firmware and Information Integrity",
+      "CIS Benchmark: File integrity checking required"
+    ],
+    "verification_command": "sha256sum /etc/passwd | awk '{print length($1)}'",
+    "expected_output": "64 — SHA-256 always produces a 64-character hex output",
+    "hints": [
+      "Baseline first on a known-good system — never after a suspected compromise",
+      "chmod 600 the baseline file — protect it like you protect a private key",
+      "Test with a real content change, not just a timestamp change",
+      "Schedule the check script in cron for continuous monitoring"
+    ],
+    "next_steps": [
+      "Task 177: User activity monitoring",
+      "Task 178: Network monitoring script",
+      "Task 179: Medium review — security automation"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["auto_171", "dataprot_119"],
+    "wsl_compatible": true,
+    "wsl_notes": "File integrity monitoring works fully in WSL2. sha256sum is standard. The baseline and check workflow is identical to any Linux system."
+  },
+  {
+    "task_id": "auto_177",
+    "concept_id": "log_parsing",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 177,
+    "title": "User Activity Monitoring",
+    "what": "Build scripts that monitor user activity: detect new accounts created since last run, track sudo command usage, identify privilege group membership changes, and produce a daily user activity summary.",
+    "why": "Identity-based attacks leave traces in user activity logs. Account creation, privilege escalation, and group changes are the fingerprints of both compromises and insider threats. Automated monitoring of these events catches them faster than periodic manual review.",
+    "when": "Continuous access control monitoring. Incident response (what user changes happened?). Compliance requirements for user activity logging. After detecting anomalous behaviour.",
+    "core_principle": "Identity Changes Are Events — Every new account, every privilege grant, and every group change is a security event that must be observed and attributed.",
+    "career_relevance": {
+      "cloud_security": "Cloud IAM activity monitoring (CloudTrail for IAM events, Azure AD audit logs) is this pattern at cloud scale.",
+      "security_engineer": "User activity monitoring is a core SOC function. Building the detection logic develops deep understanding.",
+      "devsecops": "Service account activity monitoring in pipelines mirrors user activity monitoring exactly."
+    },
+    "instruction": "Build a user activity monitoring script:\n```\ncat > /tmp/user_monitor.sh << 'SCRIPT'\n#!/bin/bash\nset -euo pipefail\n\nSTATE_DIR=\"/tmp/user_monitor_state\"\nmkdir -p \"$STATE_DIR\"\n\necho \"=== User Activity Report: $(date) ===\"\n\n# Detect new accounts\nACC_FILE=\"$STATE_DIR/accounts.prev\"\nCURRENT_ACCS=$(awk -F: '$3>=1000 && $3!=65534 {print $1}' /etc/passwd | sort)\nif [ -f \"$ACC_FILE\" ]; then\n    NEW_ACCS=$(comm -13 \"$ACC_FILE\" <(echo \"$CURRENT_ACCS\"))\n    [ -n \"$NEW_ACCS\" ] && echo \"  [NEW ACCOUNTS] $NEW_ACCS\" || echo \"  [OK] No new accounts\"\nelse\n    echo \"  [INFO] Baseline: $(echo \"$CURRENT_ACCS\" | wc -w) regular accounts\"\nfi\necho \"$CURRENT_ACCS\" > \"$ACC_FILE\"\n\n# Sudo usage today\necho \"\"\necho \"-- Sudo Usage (today) --\"\nsudo grep \"$(date '+%b %e'\" /var/log/auth.log 2>/dev/null | grep 'sudo' | grep -v 'pam_' \\\n  | awk '{print $1,$2,$3,$11}' | head -10 || echo \"  No sudo events today\"\n\n# Privileged group membership\necho \"\"\necho \"-- Privileged Group Membership --\"\nfor grp in sudo wheel adm shadow; do\n    MEMBERS=$(getent group \"$grp\" 2>/dev/null | cut -d: -f4)\n    [ -n \"$MEMBERS\" ] && echo \"  $grp: $MEMBERS\" || echo \"  $grp: (empty or not found)\"\ndone\n\n# Recent logins\necho \"\"\necho \"-- Recent Logins (last 24h) --\"\nlast -s -24hours 2>/dev/null | head -10 || last -n 10 | head -10\n\nrm -rf \"$STATE_DIR\"\necho \"\"\necho \"Report complete\"\nSCRIPT\nchmod 700 /tmp/user_monitor.sh\n```\n2. Run it: `sudo bash /tmp/user_monitor.sh`\n3. Understand: the first run creates a baseline; subsequent runs detect changes\n4. Think about what each section catches: new accounts (onboarding without notification), sudo usage (privilege escalation activity), group changes (access grants), login patterns (off-hours access)\n5. Cleanup: `rm /tmp/user_monitor.sh`",
+    "command_hint": "last -n 10 && sudo grep 'sudo' /var/log/auth.log 2>/dev/null | tail -5",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Source of sudo usage and authentication events",
+        "security_significance": "Every sudo command and privileged action is recorded here",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/passwd",
+        "purpose": "Account list — new lines indicate new accounts",
+        "security_significance": "New regular user accounts (UID >=1000) warrant notification and review",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "New accounts created without notification are a potential backdoor indicator",
+      "Off-hours sudo usage from unusual accounts warrants investigation",
+      "Unexpected additions to sudo/wheel/adm groups are privilege escalation",
+      "The state-file pattern (compare current vs previous) is the basis of drift detection"
+    ],
+    "common_mistakes": [
+      "Monitoring only current state without comparing to a baseline",
+      "Alerting on every sudo usage rather than unusual patterns",
+      "Not including the last command — login history provides crucial context",
+      "Forgetting to clean up state files — they accumulate and consume disk"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-2: Account Management — monitoring",
+      "PCI-DSS 10.2.5: Log all changes to identification and authentication mechanisms",
+      "MITRE ATT&CK T1078: Valid Accounts — detected through this monitoring"
+    ],
+    "verification_command": "last -n 5 | head -5",
+    "expected_output": "Recent login history — the raw material the script analyses",
+    "hints": [
+      "The comm -13 pattern finds lines in the second file but NOT the first — new additions",
+      "State files (saving previous state to compare next run) are the core drift-detection pattern",
+      "Combine with cron to run daily and email/log the output",
+      "Each monitoring section maps to a specific MITRE ATT&CK technique"
+    ],
+    "next_steps": [
+      "Task 178: Network monitoring script",
+      "Task 179: Medium review — security automation",
+      "Task 180: Putting it together — full security automation pipeline"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["auto_173", "iam_077"],
+    "wsl_compatible": true,
+    "wsl_notes": "User activity monitoring works in WSL2. auth.log may be sparse; last and /etc/passwd work fully. The state-comparison pattern transfers directly."
+  },
+  {
+    "task_id": "auto_178",
+    "concept_id": "automated_security_checks",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 178,
+    "title": "Network Monitoring Script",
+    "what": "Build a script that monitors the network attack surface: detect new listening ports since the last run, identify new established connections, flag externally-exposed services, and alert on changes.",
+    "why": "A new listening port is a new attack surface. A new connection to an unexpected IP could be command-and-control. Network state changes are security events that manual review misses. Automating the check means every change is caught, not just the ones that happen to be noticed.",
+    "when": "Continuous network monitoring. After software installations (new services open ports). Incident response (what new connections appeared?). Network security baseline maintenance.",
+    "core_principle": "Every New Port Is a New Door — A port that was not listening yesterday and is today is either an intentional change or a compromise indicator. Automated monitoring makes the difference visible.",
+    "career_relevance": {
+      "cloud_security": "Cloud security groups and VPC flow logs monitor network changes at scale — this is the on-host equivalent.",
+      "security_engineer": "Network monitoring is a core SOC function. Understanding the detection logic at this level is foundational.",
+      "devsecops": "Service deployment monitoring and network posture validation are standard pipeline security checks."
+    },
+    "instruction": "Build a network monitoring script:\n```\ncat > /tmp/net_monitor.sh << 'SCRIPT'\n#!/bin/bash\nset -euo pipefail\n\nSTATE=\"/tmp/net_monitor_state\"\nmkdir -p \"$STATE\"\n\necho \"=== Network Monitoring Report: $(date) ===\"\n\n# Current listening ports\nCURRENT_PORTS=$(ss -tln 2>/dev/null | tail -n +2 | awk '{print $4}' | sort -u)\n\nif [ -f \"$STATE/ports.prev\" ]; then\n    echo \"\"\n    echo \"-- Port Changes Since Last Run --\"\n    NEW_PORTS=$(comm -13 \"$STATE/ports.prev\" <(echo \"$CURRENT_PORTS\"))\n    GONE_PORTS=$(comm -23 \"$STATE/ports.prev\" <(echo \"$CURRENT_PORTS\"))\n    [ -n \"$NEW_PORTS\" ] && echo \"  [NEW PORTS]  $NEW_PORTS\" || echo \"  [OK] No new ports\"\n    [ -n \"$GONE_PORTS\" ] && echo \"  [GONE PORTS] $GONE_PORTS\"\nelse\n    echo \"  [INFO] Baseline: $(echo \"$CURRENT_PORTS\" | wc -l) listening ports\"\nfi\necho \"$CURRENT_PORTS\" > \"$STATE/ports.prev\"\n\n# Externally exposed services\necho \"\"\necho \"-- Externally Exposed Services (0.0.0.0 / [::]) --\"\nss -tlnp 2>/dev/null | grep -E '0.0.0.0|\\[::\\]' | awk '{print $1,$4,$7}' | head -10 \\\n  || echo \"  None (or no external bindings found)\"\n\n# Active outbound connections\necho \"\"\necho \"-- Active Established Connections --\"\nss -tn state established 2>/dev/null | tail -n +2 | awk '{print $4,$5}' | head -10 \\\n  || echo \"  None\"\n\n# DNS configuration check\necho \"\"\necho \"-- DNS Configuration --\"\ncat /etc/resolv.conf | grep nameserver | head -3\ngrep -vE '^#|^$' /etc/hosts | grep -v '127\\|::1\\|localhost' | head -5 \\\n  && echo \"  WARNING: non-localhost /etc/hosts entries above\" || echo \"  [OK] /etc/hosts clean\"\n\nrm -rf \"$STATE\"\necho \"\"\necho \"Network report complete\"\nSCRIPT\nchmod 700 /tmp/net_monitor.sh\n```\n2. Run it: `sudo bash /tmp/net_monitor.sh`\n3. Run again to see the change-detection in action: `sudo bash /tmp/net_monitor.sh`\n4. Cleanup: `rm /tmp/net_monitor.sh`",
+    "command_hint": "ss -tln | tail -n +2 | awk '{print $4}' | sort -u | head -10",
+    "filesystem_paths": [
+      {
+        "path": "/etc/hosts",
+        "purpose": "Static hostname overrides — monitored for unexpected entries",
+        "security_significance": "An unexpected entry hijacks a name for local DNS spoofing without any DNS traffic",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/resolv.conf",
+        "purpose": "DNS server configuration — monitored for unexpected nameservers",
+        "security_significance": "An unexpected nameserver redirects all resolution to an attacker-controlled resolver",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A new listening port on a stable system is either planned change or a compromise indicator",
+      "Services bound to 0.0.0.0 are externally exposed — each one needs justification",
+      "Unexpected entries in /etc/hosts or resolv.conf indicate DNS manipulation",
+      "Established connections to unknown IPs warrant investigation (possible C2 or exfiltration)"
+    ],
+    "common_mistakes": [
+      "Not saving state between runs — cannot detect changes without a baseline to compare against",
+      "Only monitoring TCP and missing UDP services",
+      "Not combining port state with process identification (ss -tlnp for process info)",
+      "Ignoring /etc/hosts — a common and silent attack vector"
+    ],
+    "industry_standards": [
+      "NIST 800-53 SI-4: System Monitoring",
+      "MITRE ATT&CK T1049: System Network Connections Discovery",
+      "CIS Controls v8 13: Network Monitoring and Defence"
+    ],
+    "verification_command": "ss -tln | tail -n +2 | wc -l",
+    "expected_output": "Count of current listening TCP ports — the baseline for change detection",
+    "hints": [
+      "comm -13 finds what is in the current set but NOT in the previous — new additions",
+      "comm -23 finds what was in the previous set but NOT current — disappeared services",
+      "State-based change detection (save, compare, alert on diff) is the core monitoring pattern",
+      "Combine with cron and email alerting for real-time network change notification"
+    ],
+    "next_steps": [
+      "Task 179: Medium review — security automation",
+      "Task 180: Full security automation pipeline"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["auto_173", "netsec_100"],
+    "wsl_compatible": true,
+    "wsl_notes": "Network monitoring works in WSL2. The port set and connection state reflect WSL's NAT'd network. The state-comparison and change-detection pattern transfers directly to real servers."
+  },
+  {
+    "task_id": "auto_179",
+    "concept_id": "bash_scripting",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 179,
+    "title": "Medium Review: Security Automation",
+    "what": "Review Phase 6's security automation as an integrated system: combine hardening checks, log analysis, FIM, user monitoring, and network monitoring into a coherent automation strategy.",
+    "why": "Each script was built in isolation; reviewing them together, well-spaced from first building them, confirms you can reason about them as an integrated automation system. Real security automation is a collection of cooperating components, not isolated scripts.",
+    "when": "Mid-phase automation review. Before building the full pipeline. Assessing whether automation provides adequate coverage. Interview discussions about security automation architecture.",
+    "core_principle": "Automation Is a System — Individual scripts automate individual checks. A coherent automation system provides layered, continuous coverage. Review the whole, not just the parts.",
+    "career_relevance": {
+      "cloud_security": "Cloud security automation (Security Hub, Defender, custom Lambda) is exactly this at scale.",
+      "security_engineer": "Designing automation coverage is a key skill. What does the system catch, and what are the gaps?",
+      "devsecops": "A DevSecOps automation pipeline integrates all these components — understanding how they fit together is the job."
+    },
+    "instruction": "Integrated automation review:\n\n**What each script covers:**\n1. Hardening check (task 172): kernel params, accounts, permissions, SSH → detects configuration drift\n2. Log analysis (task 173): brute-force patterns, failures-then-success → detects credential attacks in progress\n3. FIM (task 176): critical file hash comparison → detects file tampering and compromise\n4. User monitoring (task 177): new accounts, sudo usage, group changes → detects identity-layer attacks\n5. Network monitoring (task 178): new ports, external exposure, DNS changes → detects network-layer changes\n\n**Coverage gaps (what these scripts do NOT catch):**\n6. Memory-resident malware (no disk artefacts for FIM to find)\n7. Compromised accounts using legitimate paths (behaviour looks normal)\n8. Attacks that complete faster than the check interval\n9. Zero-day exploits before detection signatures exist\n\n**Scheduling a coordinated run:**\n```\n# Sketch of a daily security automation schedule:\n# 00:01 - FIM check (lightweight, fast)\n# 00:05 - Log analysis (last 24h)\n# 00:10 - User activity report\n# 00:15 - Network port change detection\n# 00:30 - Full hardening check\n# All output to: /var/log/security-automation/YYYY-MM-DD.log\n# Any non-zero exit: page the on-call engineer\n```\n10. Quick question: which component would first detect an attacker who added a backdoor user account? (User monitoring — new account detection). Which would detect a modified /etc/sudoers? (FIM check)\n\n**Synthesise (3 sentences):** What does this automation system cover well, what are its two biggest gaps, and what single addition would most improve coverage?",
+    "command_hint": "echo 'Coverage: hardening drift + brute force + FIM + user changes + network changes' && echo 'Gaps: memory malware + sub-interval attacks + legitimate-path abuse'",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/",
+        "purpose": "Centralised location for all automation script output",
+        "security_significance": "Automation output must be logged and retained — an automation system with no logs is an unauditable system",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Automation reduces mean time to detect but does not eliminate the detection window",
+      "The check interval defines the maximum time a change can go undetected",
+      "Complementary coverage (FIM + user monitor + network monitor) catches what any single script misses",
+      "Automation with no alert routing is automation that nobody acts on — route non-zero exits to someone"
+    ],
+    "common_mistakes": [
+      "Treating a collection of scripts as a security programme without thinking about coverage gaps",
+      "Not routing non-zero exit codes to alerting",
+      "Running everything as one giant script — modular scripts are easier to maintain and debug",
+      "Not testing what the automation actually catches vs what it misses"
+    ],
+    "industry_standards": [
+      "NIST 800-53 CA-7: Continuous Monitoring",
+      "CIS Controls v8: Security Operations — automated detection and response",
+      "SOC 2: Monitoring of controls for continuous assurance"
+    ],
+    "verification_command": "echo 'What does each script catch: FIM=file changes, user_monitor=identity changes, net_monitor=network changes, daily_check=config drift, brute_detect=credential attacks'",
+    "expected_output": "The coverage mapping — this is the mental model for your automation system",
+    "hints": [
+      "Map each script to the attack technique it detects — that is coverage analysis",
+      "Coverage gaps are as important as coverage — know both",
+      "Check interval is a coverage parameter — a 24h interval misses sub-24h attacks",
+      "Synthesis: coverage strengths, two gaps, one top improvement"
+    ],
+    "next_steps": [
+      "Task 180: Full security automation pipeline",
+      "Task 181: Long review — automation in depth",
+      "Task 189: Phase 6 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "medium_review",
+    "prerequisites": ["auto_172", "auto_173", "auto_176", "auto_177", "auto_178"],
+    "wsl_compatible": true,
+    "wsl_notes": "This review is conceptual — fully applicable in WSL2. The coverage analysis and gap identification skills transfer directly."
+  },
+  {
+    "task_id": "auto_180",
+    "concept_id": "bash_scripting",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 180,
+    "title": "Full Security Automation Pipeline",
+    "what": "Assemble all Phase 6 components into a unified security automation pipeline: a master orchestrator script that runs each check, aggregates results, generates a combined report, and exits with an overall severity code.",
+    "why": "Individual scripts provide isolated checks. An orchestrated pipeline provides a single entry point that runs everything, aggregates findings, and produces a single actionable report. This is what a production daily security check looks like.",
+    "when": "Deploying security automation to a production system. Building a comprehensive daily health check. Creating a pre-deployment gate that must pass before changes go live.",
+    "core_principle": "Orchestrate the Components — Individual scripts are tools; an orchestrated pipeline is a system. The pipeline makes the whole greater than the sum of the parts.",
+    "career_relevance": {
+      "cloud_security": "Cloud security orchestration (Security Hub aggregation, Sentinel playbooks) is exactly this at cloud scale.",
+      "security_engineer": "Building and maintaining an automated security pipeline is increasingly core to the role.",
+      "devsecops": "A security pipeline that runs on every deployment is the DevSecOps ideal — this is its foundation."
+    },
+    "instruction": "Build the orchestrator script:\n```\ncat > /tmp/security_pipeline.sh << 'SCRIPT'\n#!/bin/bash\nset -uo pipefail  # note: not -e — we want to collect ALL results\n\nLOG_DIR=\"/tmp/sec_pipeline_$(date +%Y%m%d)\"\nmkdir -p \"$LOG_DIR\"\n\nOVERALL_EXIT=0\nTOTAL_CRITICAL=0; TOTAL_HIGH=0\n\nrun_check() {\n    local name=\"$1\" script=\"$2\"\n    echo \"  Running: $name...\"\n    if sudo bash \"$script\" > \"$LOG_DIR/$name.log\" 2>&1; then\n        echo \"  PASS: $name\"\n    else\n        EXIT_CODE=$?\n        echo \"  FAIL($EXIT_CODE): $name — see $LOG_DIR/$name.log\"\n        [ \"$EXIT_CODE\" -ge 2 ] && ((TOTAL_CRITICAL++))\n        [ \"$EXIT_CODE\" -eq 1 ] && ((TOTAL_HIGH++))\n        [ \"$EXIT_CODE\" -gt \"$OVERALL_EXIT\" ] && OVERALL_EXIT=$EXIT_CODE\n    fi\n}\n\necho \"======================================\"\necho \" Security Automation Pipeline\"\necho \" $(date)\"\necho \" System: $(hostname)\"\necho \"======================================\"\necho \"\"\n\n# Create sub-scripts inline for this demo\ncat > /tmp/p_hardening.sh << 'EOF'\n#!/bin/bash\nset -euo pipefail\nCRIT=0; HIGH=0\n[ \"$(sysctl -n kernel.randomize_va_space 2>/dev/null)\" = \"2\" ] || { echo \"ASLR not set\"; ((HIGH++)); }\n[ \"$(awk -F: '$3==0{c++}END{print c}' /etc/passwd)\" -eq 1 ] || { echo \"Extra UID 0\"; ((CRIT++)); }\n[ \"$(sudo awk -F: '$2==\"\"{c++}END{print c+0}' /etc/shadow 2>/dev/null)\" -eq 0 ] || { echo \"Empty password\"; ((CRIT++)); }\necho \"Hardening: $CRIT critical, $HIGH high\"\n[ \"$CRIT\" -gt 0 ] && exit 2; [ \"$HIGH\" -gt 0 ] && exit 1; exit 0\nEOF\n\ncat > /tmp/p_network.sh << 'EOF'\n#!/bin/bash\nset -euo pipefail\nEXPOSED=$(ss -tln | grep -cE '0.0.0.0|\\[::\\]' || true)\necho \"Network: $EXPOSED externally-exposed service(s)\"\n[ \"$EXPOSED\" -gt 10 ] && exit 1 || exit 0\nEOF\n\necho \"-- Component Checks --\"\nrun_check \"hardening\" \"/tmp/p_hardening.sh\"\nrun_check \"network\" \"/tmp/p_network.sh\"\n\necho \"\"\necho \"======================================\"\necho \" Pipeline Summary\"\necho \" Critical findings: $TOTAL_CRITICAL\"\necho \" High findings:     $TOTAL_HIGH\"\necho \" Logs: $LOG_DIR/\"\necho \"======================================\"\n\nrm -f /tmp/p_hardening.sh /tmp/p_network.sh\nrm -rf \"$LOG_DIR\"\n\necho \"Overall exit code: $OVERALL_EXIT\"\nexit \"$OVERALL_EXIT\"\nSCRIPT\nchmod 700 /tmp/security_pipeline.sh\n```\n2. Run it: `sudo bash /tmp/security_pipeline.sh; echo \"Pipeline exit: $?\"`\n3. Understand: the orchestrator uses set -uo (not -e) so individual script failures are collected, not propagated\n4. Understand: each component writes to its own log file — aggregated in LOG_DIR\n5. Cleanup: `rm /tmp/security_pipeline.sh`",
+    "command_hint": "sudo bash /tmp/security_pipeline.sh 2>/dev/null; echo \"Exit: $?\"",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/security-automation/",
+        "purpose": "Production log directory for the security automation pipeline",
+        "security_significance": "Centralised audit trail for all automated security checks",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The orchestrator uses set -uo not set -euo — so individual component failures are collected not propagated",
+      "Per-component log files make debugging and forensics easier than one giant log",
+      "The overall exit code summarises ALL components — one non-zero means the whole pipeline needs attention",
+      "Logs from the pipeline itself are security events and must be retained"
+    ],
+    "common_mistakes": [
+      "Using set -e in the orchestrator — one failing component stops all subsequent checks",
+      "Not logging each component's output — cannot diagnose which check failed",
+      "Ignoring the overall exit code — the summary means nothing if nobody acts on it",
+      "Monolithic scripts that do everything — modular components are maintainable, monoliths are not"
+    ],
+    "industry_standards": [
+      "NIST 800-53 CA-7: Continuous Monitoring",
+      "DevSecOps: Security pipeline architecture",
+      "CIS Controls v8: Automated security testing and monitoring"
+    ],
+    "verification_command": "sudo bash /tmp/security_pipeline.sh 2>/dev/null | grep -E 'PASS|FAIL|Summary' || echo 'create the script first'",
+    "expected_output": "Pipeline output showing PASS/FAIL per component and a summary",
+    "hints": [
+      "Orchestrators use set -uo (not -e) — they must collect ALL results, not stop on first failure",
+      "Per-component log files: one per check, named by component, retained for audit",
+      "Overall exit code convention: 0=all pass, 1=high findings, 2=critical findings",
+      "This pattern scales: add more components to run_check() as you build more scripts"
+    ],
+    "next_steps": [
+      "Task 181: Long review — automation in depth",
+      "Task 182: Security reporting and documentation",
+      "Task 189: Phase 6 capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "medium_review",
+    "prerequisites": ["auto_172", "auto_174", "auto_179"],
+    "wsl_compatible": true,
+    "wsl_notes": "The pipeline orchestrator runs fully in WSL2. The modular architecture and exit-code patterns transfer directly to production security automation."
+  }
+]

@@ -1,0 +1,710 @@
+[
+  {
+    "task_id": "netsec_081",
+    "concept_id": "network_stack",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 81,
+    "title": "The Network Stack and Attack Surface",
+    "what": "Understand the Linux network stack from a security viewpoint: interfaces, the IP layer, transport (TCP/UDP), and how each layer represents attack surface. Map your system's complete network exposure.",
+    "why": "Every network attack targets a layer of this stack. You cannot defend a network you do not understand. Knowing how packets flow - interface, routing, firewall, socket, process - tells you where to place controls and where attackers will probe.",
+    "when": "Beginning any network security assessment. Designing network controls. Investigating network-based incidents. Hardening a system before exposure. Understanding why a firewall rule does or does not work.",
+    "core_principle": "Layered Exposure - The network stack is a series of layers, each an attack surface and each a place to enforce control. Defense maps to the layers.",
+    "career_relevance": {
+      "cloud_security": "Cloud networking (VPCs, subnets, security groups, NACLs) is this same stack abstracted. Understanding the Linux stack makes cloud networking concrete.",
+      "security_engineer": "Network forensics and control design both require knowing where in the stack to look and act. This is foundational.",
+      "devsecops": "Container and service-mesh networking layer on top of this stack - the fundamentals transfer directly."
+    },
+    "instruction": "Map your network stack layer by layer:\n1. Link layer - interfaces and MAC addresses: `ip -br link`\n2. IP layer - addresses assigned: `ip -br addr`\n3. Routing - how packets leave the host: `ip route`\n4. Transport - what is listening (the socket layer): `ss -tulnp 2>/dev/null | head -20`\n5. Process layer - which programs own those sockets: `sudo ss -tulnp 2>/dev/null | head -10`\n6. Neighbor cache (who this host has talked to at L2): `ip neigh`\n7. Build the picture: for each listening port, ask - what process, what binding address, what is the exposure?",
+    "command_hint": "ip -br addr && ip route && ss -tuln",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/",
+        "purpose": "Kernel network state - tcp, udp, route, arp and more as readable files",
+        "security_significance": "The authoritative source for connection and routing data; tools like ss read from here",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/sys/net/",
+        "purpose": "Tunable kernel network parameters (sysctl)",
+        "security_significance": "Network hardening lives here - IP forwarding, redirects, rp_filter, SYN cookies",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sysctl.conf",
+        "purpose": "Persistent kernel parameter settings, including network hardening",
+        "security_significance": "Where network-layer hardening is made permanent across reboots",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Each listening socket is attack surface - the fewer, the smaller the target",
+      "Binding address matters: 0.0.0.0 is exposed to every network; 127.0.0.1 is local-only",
+      "Routing controls where traffic can flow - unexpected routes can redirect or leak traffic",
+      "The process behind a socket is the real target - an exposed service with a vulnerability is the entry point"
+    ],
+    "common_mistakes": [
+      "Thinking of 'the network' as one thing rather than distinct, separately-defendable layers",
+      "Ignoring UDP sockets - they are exposure too",
+      "Not checking which process owns a port (the port alone is not the whole story)",
+      "Overlooking the binding address - a service on 0.0.0.0 vs 127.0.0.1 is a very different risk"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Guidelines on Firewalls and Firewall Policy",
+      "CIS Benchmark Section 3: Network Configuration",
+      "MITRE ATT&CK T1016 / T1049: System Network Configuration / Connections Discovery"
+    ],
+    "verification_command": "ss -tuln | grep -c LISTEN",
+    "expected_output": "Count of listening sockets - this is your current network attack surface",
+    "hints": [
+      "Stack order: link (ip link) -> IP (ip addr) -> routing (ip route) -> transport (ss) -> process (ss -p)",
+      "ss replaces the older netstat; -t TCP, -u UDP, -l listening, -n numeric, -p process",
+      "For every listening port, name the process and the binding address - that is the exposure picture"
+    ],
+    "next_steps": [
+      "Task 082: Socket states and connection analysis",
+      "Task 083: Ports, services, and minimizing exposure",
+      "Task 088: Firewall fundamentals"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 10,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_027", "foundation_029", "foundation_038"],
+    "wsl_compatible": true,
+    "wsl_notes": "The network stack is fully inspectable in WSL2. WSL2 uses a NAT'd virtual network with its own interface - you will see a WSL-specific IP. /proc/sys/net is present and most tunables work."
+  },
+  {
+    "task_id": "netsec_082",
+    "concept_id": "connection_analysis",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 82,
+    "title": "Socket States and Connection Analysis",
+    "what": "Read and interpret TCP socket states (LISTEN, ESTABLISHED, TIME_WAIT, SYN-RECV, etc.) with ss. Distinguish normal connection patterns from suspicious ones.",
+    "why": "Connections tell the story of what a system is doing right now. An established connection to an unknown IP could be data exfiltration. A flood of SYN-RECV could be a SYN flood. Reading socket states is real-time threat detection.",
+    "when": "Investigating active incidents (what is this host talking to?). Detecting exfiltration. Spotting denial-of-service patterns. Verifying that a service is actually reachable. Baselining normal network behavior.",
+    "core_principle": "Connections Are Evidence - Every socket state is a fact about what the system is doing. Reading them is reading the system's live network behavior.",
+    "career_relevance": {
+      "cloud_security": "Cloud workload protection and flow logs surface the same connection data - reading socket states is the on-host equivalent.",
+      "security_engineer": "Connection analysis is core to incident response and threat hunting - 'what is this box connected to?' is a constant question.",
+      "devsecops": "Debugging service connectivity and detecting misbehaving pipeline components both rely on reading connection state."
+    },
+    "instruction": "Analyze socket states:\n1. All TCP sockets with state: `ss -tan | head -20`\n2. Only established connections: `ss -tn state established`\n3. Only listening: `ss -tln`\n4. Connections by remote address: `ss -tn state established | awk '{print $5}' | cut -d: -f1 | sort | uniq -c | sort -rn`\n5. Connections by owning process: `sudo ss -tnp state established 2>/dev/null | head -10`\n6. Watch for anomalies: many connections to one external IP, connections to unusual ports, established connections you cannot explain\n7. Understand the key states: LISTEN (waiting), ESTABLISHED (active), TIME_WAIT (recently closed - normal), SYN-RECV (half-open - a flood of these is suspicious)",
+    "command_hint": "ss -tn state established | awk '{print $5}' | cut -d: -f1 | sort | uniq -c | sort -rn",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Raw TCP socket table including state codes",
+        "security_significance": "The kernel's authoritative connection record - can reveal connections tools might miss",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/net/tcp6",
+        "purpose": "IPv6 TCP socket table",
+        "security_significance": "IPv6 connections are frequently overlooked in investigations - check both",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Established connections to unknown external IPs may indicate exfiltration or command-and-control",
+      "A large number of SYN-RECV sockets can indicate a SYN flood attack in progress",
+      "Many connections from one source IP can indicate scanning or brute force",
+      "TIME_WAIT is normal (recently closed); a system with zero established connections may mean a service is down"
+    ],
+    "common_mistakes": [
+      "Only checking listening sockets and never looking at established connections",
+      "Forgetting IPv6 sockets (ss -tn covers both, but raw /proc has separate files)",
+      "Not correlating connections with the owning process",
+      "Treating TIME_WAIT as a problem - it is normal TCP behavior"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1071: Application Layer Protocol (C2 over normal-looking connections)",
+      "MITRE ATT&CK T1041: Exfiltration Over C2 Channel",
+      "NIST 800-61: Computer Security Incident Handling Guide - network analysis"
+    ],
+    "verification_command": "ss -tn state established | wc -l",
+    "expected_output": "Count of currently established TCP connections",
+    "hints": [
+      "ss state filters: state established, state listening, state syn-recv, state time-wait",
+      "Group by remote IP to spot one host being talked to repeatedly",
+      "Always tie connections to processes with -p (needs sudo) during an investigation"
+    ],
+    "next_steps": [
+      "Task 083: Ports, services, and minimizing exposure",
+      "Task 084: Network monitoring with tcpdump",
+      "Task 095: Network-based incident investigation"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_081"],
+    "wsl_compatible": true,
+    "wsl_notes": "Socket state analysis works fully in WSL2. You will see WSL's own connections plus any to Windows-side services via the NAT. ss and /proc/net/tcp both function normally."
+  },
+  {
+    "task_id": "netsec_083",
+    "concept_id": "service_exposure",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 83,
+    "title": "Ports, Services, and Minimizing Exposure",
+    "what": "Identify every listening service, map it to a process and a binding address, and apply the principle of minimizing network exposure - closing or restricting anything not needed.",
+    "why": "Every listening service is a door. Attack-surface minimization is one of the highest-impact, lowest-cost security activities: a service that is not running cannot be exploited, and a service bound to localhost cannot be reached from the network.",
+    "when": "Hardening any system. Post-install review (new software often opens ports). Security audits. Reducing exposure before exposing a host to a network. Investigating unexpected services.",
+    "core_principle": "Minimize Attack Surface - The most secure service is the one that is not running. The next most secure is the one bound only to localhost.",
+    "career_relevance": {
+      "cloud_security": "Cloud security groups enforce exposure minimization at the network edge - the on-host principle is identical and complementary.",
+      "security_engineer": "Service-exposure audits are standard, recurring work and a common source of findings.",
+      "devsecops": "Container images should expose only required ports; minimizing exposure is a core image-hardening practice."
+    },
+    "instruction": "Audit and reason about service exposure:\n1. Every listening socket with process and binding: `sudo ss -tulnp 2>/dev/null`\n2. Separate the externally-bound from the local-only: `ss -tln | grep -E '0.0.0.0|\\[::\\]'` (exposed) vs `ss -tln | grep '127.0.0.1'` (local-only)\n3. For each externally-bound service, ask: is this needed? Should it be localhost-only instead?\n4. Cross-reference well-known ports: 22 SSH, 80/443 web, 3306 MySQL, 5432 PostgreSQL, 6379 Redis, 27017 MongoDB\n5. Check what would start at boot: `systemctl list-unit-files --type=service --state=enabled 2>/dev/null | head -20`\n6. Reflect: a database bound to 0.0.0.0 with no firewall is a classic breach cause - would you find one here?",
+    "command_hint": "sudo ss -tulnp 2>/dev/null | grep -E '0.0.0.0|\\[::\\]'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/services",
+        "purpose": "Reference mapping of port numbers to well-known service names",
+        "security_significance": "Useful for identification, but remember any service can run on any port",
+        "is_critical": false
+      },
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Authoritative listening and connected socket data",
+        "security_significance": "Ground truth for what is actually exposed",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A service bound to 0.0.0.0 is reachable from every network the host touches",
+      "A service bound to 127.0.0.1 is reachable only locally - a major risk reduction with zero functional loss for local-only services",
+      "Databases, caches, and admin interfaces exposed to 0.0.0.0 are a leading breach cause",
+      "Disabling an unneeded service removes the attack surface entirely - the strongest control"
+    ],
+    "common_mistakes": [
+      "Leaving default services running after install without reviewing them",
+      "Binding databases and internal services to 0.0.0.0 'to make them work' when localhost would suffice",
+      "Confusing 'firewalled' with 'not exposed' - a service still listening is still a risk if the firewall fails",
+      "Not checking which services are enabled to start at boot"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 2 and 3: Services and Network Configuration",
+      "NIST 800-53 CM-7: Least Functionality",
+      "PCI-DSS 2.2.4: Configure system security parameters; only necessary services enabled"
+    ],
+    "verification_command": "ss -tln | grep -cE '0.0.0.0|\\[::\\]'",
+    "expected_output": "Count of services bound to all interfaces - each one is externally-reachable attack surface",
+    "hints": [
+      "Two questions for every service: do we need it at all, and does it need to be on 0.0.0.0?",
+      "Bind internal services to 127.0.0.1 - it is a free, large risk reduction",
+      "Disable, do not just firewall, services you do not need - removal beats restriction"
+    ],
+    "next_steps": [
+      "Task 084: Network monitoring with tcpdump",
+      "Task 088: Firewall fundamentals",
+      "Task 086: DNS security basics"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["netsec_081", "netsec_082"],
+    "wsl_compatible": true,
+    "wsl_notes": "Service-exposure auditing works in WSL2. Note that WSL2 forwards localhost from Windows, so some ports may reflect Windows-side services. The minimization principle applies identically to real servers."
+  },
+  {
+    "task_id": "netsec_084",
+    "concept_id": "packet_capture",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 84,
+    "title": "Network Monitoring with tcpdump",
+    "what": "Capture and read network traffic with tcpdump: select interfaces, write and apply capture filters, and interpret packet output to understand what is actually crossing the wire.",
+    "why": "Logs tell you what services recorded; tcpdump tells you what actually happened on the network. It is the ground truth for investigating connectivity, confirming what a process is sending, and catching traffic that no log would show.",
+    "when": "Investigating suspicious network activity. Confirming whether traffic is encrypted. Debugging connectivity. Verifying firewall behavior. Capturing evidence during incident response. Validating that a service talks to what you expect.",
+    "core_principle": "See the Actual Traffic - Logs are second-hand; the packets are first-hand. When you need to know what is really happening on the network, capture it.",
+    "career_relevance": {
+      "cloud_security": "Cloud packet mirroring and VPC traffic analysis use the same filter logic and the same interpretation skills.",
+      "security_engineer": "tcpdump is a daily incident-response and threat-hunting tool - capturing and reading traffic is core competence.",
+      "devsecops": "Debugging service-to-service communication and verifying encryption in transit both rely on packet capture."
+    },
+    "instruction": "Practice packet capture (needs sudo; use small captures):\n1. List capture interfaces: `sudo tcpdump -D`\n2. Capture a few packets on the main interface: `sudo tcpdump -i any -c 10 -n` (Ctrl+C if needed)\n3. Filter by host: `sudo tcpdump -i any -c 5 -n host 8.8.8.8` then in another shell run `ping -c 3 8.8.8.8`\n4. Filter by port: `sudo tcpdump -i any -c 5 -n port 443`\n5. Filter by protocol: `sudo tcpdump -i any -c 5 -n icmp`\n6. Write to a file for later analysis: `sudo tcpdump -i any -c 20 -w /tmp/capture.pcap` then read it back: `sudo tcpdump -r /tmp/capture.pcap -n | head`\n7. See more detail: `sudo tcpdump -i any -c 5 -nvv port 53` (DNS, verbose)\n8. Cleanup: `rm -f /tmp/capture.pcap`",
+    "command_hint": "sudo tcpdump -i any -c 10 -n",
+    "filesystem_paths": [
+      {
+        "path": "/tmp/capture.pcap",
+        "purpose": "Saved packet capture for later analysis (your test file)",
+        "security_significance": "Captures can contain sensitive data including credentials in plaintext - treat capture files as sensitive",
+        "is_critical": true
+      },
+      {
+        "path": "/sys/class/net/",
+        "purpose": "Kernel listing of network interfaces available for capture",
+        "security_significance": "Confirms which interfaces exist and could be monitored",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "Packet captures can contain plaintext credentials, tokens, and personal data - secure and dispose of pcap files carefully",
+      "tcpdump requires elevated privileges precisely because reading raw traffic is powerful and sensitive",
+      "Capturing on a busy interface without a filter produces overwhelming volume - always scope with filters",
+      "Seeing plaintext where you expected encryption (e.g. credentials on port 80) is itself a finding"
+    ],
+    "common_mistakes": [
+      "Capturing with no filter and no packet limit, producing unreadable volume",
+      "Forgetting -n, so tcpdump does slow reverse-DNS lookups on every address",
+      "Leaving sensitive .pcap files lying around afterward",
+      "Capturing on the wrong interface (use -i any when unsure, or check tcpdump -D)"
+    ],
+    "industry_standards": [
+      "NIST 800-61: Incident Handling - network evidence collection",
+      "NIST 800-86: Guide to Integrating Forensic Techniques into Incident Response",
+      "SANS network forensics methodology"
+    ],
+    "verification_command": "sudo tcpdump -D 2>/dev/null | head -3 || echo 'tcpdump may need installing: apt install tcpdump'",
+    "expected_output": "A list of interfaces available for capture",
+    "hints": [
+      "Always scope captures: -c limits packet count, filter expressions limit what is captured",
+      "-n disables name resolution and makes capture fast and readable",
+      "Filter syntax basics: host X, port N, icmp, tcp, udp - and combine with and / or / not",
+      "Write with -w to a .pcap, read back with -r; .pcap files open in Wireshark too"
+    ],
+    "next_steps": [
+      "Task 085: Reading and filtering captured traffic deeply",
+      "Task 086: DNS security basics",
+      "Task 095: Network-based incident investigation"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_082", "netsec_083"],
+    "wsl_compatible": true,
+    "wsl_notes": "tcpdump works in WSL2 (may need: sudo apt install tcpdump). Use -i any since WSL2's interface naming differs from a typical server. You will capture WSL's NAT'd traffic - the tool usage and filter skills transfer directly to real environments."
+  },
+  {
+    "task_id": "netsec_085",
+    "concept_id": "packet_capture",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 85,
+    "title": "Reading and Filtering Captured Traffic Deeply",
+    "what": "Go beyond basic capture: build compound tcpdump filters, follow a conversation, inspect packet contents, and extract security-relevant detail from a capture.",
+    "why": "Capturing traffic is only half the skill - the value is in reading it. Compound filters isolate the conversation that matters; content inspection reveals plaintext credentials, unexpected protocols, and the actual behavior behind a connection.",
+    "when": "Deep incident investigation. Confirming exactly what a suspicious process sends. Verifying encryption is actually in use. Isolating one conversation from noisy traffic. Building evidence for an incident report.",
+    "core_principle": "Filter to the Signal - A capture is noise until filtered. Precise filters turn a packet dump into a clear answer to a specific question.",
+    "career_relevance": {
+      "cloud_security": "Analyzing mirrored cloud traffic uses identical filtering and interpretation - the skill is directly portable.",
+      "security_engineer": "Deep packet analysis distinguishes a capable incident responder - isolating and reading the relevant conversation is the job.",
+      "devsecops": "Verifying that service traffic is encrypted and well-formed in a pipeline relies on exactly this analysis skill."
+    },
+    "instruction": "Practice deep capture analysis (needs sudo):\n1. Compound filter - traffic to a host on a specific port: `sudo tcpdump -i any -c 10 -n 'host 8.8.8.8 and icmp'`\n2. Exclude noise - everything except SSH: `sudo tcpdump -i any -c 10 -n 'not port 22'`\n3. Capture with content for inspection: `sudo tcpdump -i any -c 5 -nA 'port 80'` (the -A shows ASCII payload)\n4. DNS detail: `sudo tcpdump -i any -c 5 -nvv 'udp port 53'` then trigger with `nslookup example.com`\n5. TCP flags - find connection setups (SYN): `sudo tcpdump -i any -c 10 -n 'tcp[tcpflags] & tcp-syn != 0'`\n6. Follow a conversation - capture both directions between two hosts: `sudo tcpdump -i any -c 20 -n 'host 1.1.1.1'`\n7. Save then analyze offline: `sudo tcpdump -i any -c 30 -w /tmp/deep.pcap` then `sudo tcpdump -r /tmp/deep.pcap -nA 2>/dev/null | head -30`\n8. Cleanup: `rm -f /tmp/deep.pcap`",
+    "command_hint": "sudo tcpdump -i any -c 10 -n 'host 8.8.8.8 and icmp'",
+    "filesystem_paths": [
+      {
+        "path": "/tmp/deep.pcap",
+        "purpose": "Saved capture for offline analysis (your test file)",
+        "security_significance": "May contain plaintext sensitive data - handle and delete carefully",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Content inspection (-A / -X) can reveal plaintext credentials and tokens - proof that traffic is not encrypted",
+      "Compound filters let you isolate exactly one conversation from a noisy interface",
+      "TCP flag filters reveal connection patterns - a burst of SYNs without completion suggests scanning or flooding",
+      "Saved captures are evidence and a liability simultaneously - they may hold sensitive data"
+    ],
+    "common_mistakes": [
+      "Writing filters that are too broad and re-creating the noise problem",
+      "Getting filter syntax wrong - quote compound filters and remember 'and', 'or', 'not'",
+      "Only looking at headers when the payload (-A / -X) holds the answer",
+      "Forgetting that -A printing payloads can splash sensitive data across the terminal"
+    ],
+    "industry_standards": [
+      "NIST 800-86: Integrating Forensic Techniques into Incident Response",
+      "MITRE ATT&CK T1040: Network Sniffing",
+      "SANS FOR572: Advanced Network Forensics methodology"
+    ],
+    "verification_command": "echo 'tcp[tcpflags] & tcp-syn != 0' | grep -c tcp-syn",
+    "expected_output": "1 - confirming you have the TCP-flag filter syntax noted",
+    "hints": [
+      "Build filters incrementally - start broad, add 'and'/'not' clauses to narrow",
+      "-A shows ASCII payload, -X shows hex+ASCII - use them to inspect content, not just headers",
+      "Quote compound filter expressions so the shell does not mangle them",
+      "tcp[tcpflags] & tcp-syn != 0 isolates SYN packets - useful for spotting scans"
+    ],
+    "next_steps": [
+      "Task 086: DNS security basics",
+      "Task 087: Network reconnaissance - the attacker's view",
+      "Task 095: Network-based incident investigation"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["netsec_084"],
+    "wsl_compatible": true,
+    "wsl_notes": "Deep tcpdump analysis works in WSL2. Use -i any for capture. The filter and interpretation skills are fully transferable; only the interface names and traffic mix differ from a production host."
+  },
+  {
+    "task_id": "netsec_086",
+    "concept_id": "dns_security",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 86,
+    "title": "DNS Security Basics",
+    "what": "Understand DNS from a security perspective: how name resolution works on Linux, where it is configured, and the common DNS-based attacks - hijacking, spoofing, and exfiltration over DNS.",
+    "why": "DNS underpins almost every network connection, yet it is frequently overlooked in security. Compromised DNS configuration redirects traffic to attackers; DNS is also a favored covert channel for exfiltration because it is rarely blocked or inspected.",
+    "when": "Investigating traffic redirection or man-in-the-middle suspicions. Auditing network configuration. Hunting for data exfiltration. Hardening a host's resolution path. Responding to DNS-related incidents.",
+    "core_principle": "Trust the Resolution Path - If you cannot trust how names become addresses, you cannot trust any connection. DNS integrity is a prerequisite for network trust.",
+    "career_relevance": {
+      "cloud_security": "Cloud DNS services, split-horizon DNS, and private zones are central to cloud network design and security.",
+      "security_engineer": "DNS hijacking and DNS-tunneling exfiltration are recurring investigation topics - knowing the resolution path is essential.",
+      "devsecops": "Service discovery in containerized environments is DNS-based; understanding and securing it is core DevSecOps."
+    },
+    "instruction": "Explore DNS security:\n1. See the resolver configuration: `cat /etc/resolv.conf`\n2. Check the resolution order: `grep -E '^hosts:' /etc/nsswitch.conf` (files vs dns - order matters)\n3. Inspect the static host overrides: `cat /etc/hosts` - any unexpected entries would hijack those names\n4. Perform a lookup and see the server used: `dig example.com` or `nslookup example.com`\n5. Query a specific resolver explicitly: `dig @1.1.1.1 example.com +short`\n6. Reverse lookup: `dig -x 8.8.8.8 +short`\n7. Watch DNS on the wire: `sudo tcpdump -i any -c 5 -nvv 'udp port 53'` then trigger a lookup in another shell\n8. Reflect on attacks: a tampered /etc/hosts or /etc/resolv.conf silently redirects traffic; long, random-looking subdomain queries can indicate DNS tunneling exfiltration",
+    "command_hint": "cat /etc/resolv.conf && cat /etc/hosts && dig example.com +short",
+    "filesystem_paths": [
+      {
+        "path": "/etc/resolv.conf",
+        "purpose": "Defines which DNS servers the host uses",
+        "security_significance": "If altered, every name lookup can be pointed at an attacker-controlled resolver - a stealthy, high-impact attack",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/hosts",
+        "purpose": "Static hostname-to-IP overrides, consulted before DNS",
+        "security_significance": "A malicious entry hijacks a specific name with no DNS traffic at all - audit for unexpected lines",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/nsswitch.conf",
+        "purpose": "Defines the order of name resolution sources (files, dns, etc.)",
+        "security_significance": "The 'hosts:' line determines whether /etc/hosts or DNS wins - relevant to hijacking analysis",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A modified /etc/resolv.conf redirects all resolution to an attacker's resolver - traffic goes wherever they choose",
+      "A malicious /etc/hosts entry hijacks specific names locally, generating no DNS traffic to detect",
+      "DNS tunneling encodes stolen data into DNS queries - effective because DNS is rarely blocked or inspected",
+      "Plaintext DNS (the default) can be observed and spoofed on the path; DoT/DoH encrypt it",
+      "Long, high-entropy subdomains and abnormally high DNS query volume are exfiltration indicators"
+    ],
+    "common_mistakes": [
+      "Never auditing /etc/hosts and /etc/resolv.conf for unauthorized changes",
+      "Assuming DNS is 'just plumbing' and not security-relevant",
+      "Ignoring DNS as an exfiltration channel because it 'looks like normal traffic'",
+      "Not knowing the resolution order, so misjudging whether /etc/hosts or DNS is answering"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1071.004: Application Layer Protocol - DNS",
+      "MITRE ATT&CK T1048: Exfiltration Over Alternative Protocol",
+      "NIST 800-81: Secure Domain Name System Deployment Guide",
+      "CIS Benchmark: DNS configuration controls"
+    ],
+    "verification_command": "cat /etc/resolv.conf | grep -c nameserver",
+    "expected_output": "Count of configured DNS nameservers - confirm each one is expected and trusted",
+    "hints": [
+      "Resolution path: /etc/nsswitch.conf decides order; /etc/hosts is the static override; /etc/resolv.conf points at DNS servers",
+      "dig @server name lets you compare answers from different resolvers - useful for spotting spoofing",
+      "Watch udp port 53 with tcpdump to see resolution actually happen",
+      "Exfiltration tell-tales: long random subdomains, abnormally high query volume"
+    ],
+    "next_steps": [
+      "Task 087: Network reconnaissance - the attacker's view",
+      "Task 088: Firewall fundamentals",
+      "Task 091: Network segmentation concepts"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_081", "netsec_084"],
+    "wsl_compatible": true,
+    "wsl_notes": "DNS exploration works in WSL2, though /etc/resolv.conf is often auto-generated by WSL (it may point at a Windows-side resolver and be regenerated on restart). dig/nslookup may need: sudo apt install dnsutils. The concepts and attack awareness transfer directly to real systems."
+  },
+  {
+    "task_id": "netsec_087",
+    "concept_id": "network_reconnaissance",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 87,
+    "title": "Network Reconnaissance - The Attacker's View",
+    "what": "Understand how attackers map a network and a host: host discovery, port scanning, and service/version identification with tools like nmap. Use the attacker's techniques to see your own exposure.",
+    "why": "Defenders must see what attackers see. Reconnaissance is the first phase of nearly every intrusion - the attacker maps reachable hosts, open ports, and service versions before choosing a target. Running these techniques against your own systems reveals your real exposure and feeds your hardening.",
+    "when": "Validating your hardening (scan yourself, confirm only intended ports are open). Pre-deployment exposure checks. Understanding what an attacker would learn. Verifying firewall rules actually block what you think. Authorized internal assessments.",
+    "core_principle": "Know Your Own Exposure - The attacker will enumerate you; do it first. Reconnaissance against your own systems turns unknown exposure into a known, fixable list.",
+    "career_relevance": {
+      "cloud_security": "Validating that cloud security groups expose only intended ports is exactly this - scanning your own footprint to confirm exposure.",
+      "security_engineer": "Reconnaissance both as an authorized assessment skill and as a thing to detect in logs is core security-engineering knowledge.",
+      "devsecops": "Pipeline security checks include scanning deployed services to confirm they expose only what was intended."
+    },
+    "instruction": "See your exposure as an attacker would (scan ONLY systems you own/are authorized to scan - here, localhost):\n1. Confirm nmap is available: `which nmap || echo 'install with: apt install nmap'`\n2. Host discovery on loopback: `nmap -sn 127.0.0.1`\n3. Scan common ports on yourself: `nmap 127.0.0.1`\n4. Scan all ports: `nmap -p- 127.0.0.1` (this is what an attacker checking everything would do)\n5. Service and version detection: `nmap -sV 127.0.0.1`\n6. Compare to your own knowledge: `ss -tln` - does nmap's view match what you expected to be listening?\n7. Understand scan detection: a port scan generates many connection attempts in a short window - this is visible in logs and to monitoring (a later topic)\n8. Reflect: every open port nmap found is something you must either justify, restrict, or close",
+    "command_hint": "nmap 127.0.0.1 && ss -tln",
+    "filesystem_paths": [
+      {
+        "path": "/usr/share/nmap/",
+        "purpose": "nmap's data files - service fingerprints, scripts",
+        "security_significance": "The fingerprint database is how nmap identifies service versions from responses",
+        "is_critical": false
+      },
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "The source of truth to compare nmap's external view against",
+        "security_significance": "Cross-referencing nmap results with /proc/net confirms what is genuinely exposed",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Reconnaissance precedes almost every intrusion - what an attacker can enumerate, they can target",
+      "Scanning your own systems converts unknown exposure into a concrete, prioritizable list",
+      "Service version detection tells an attacker which exploits to try - hiding or patching versions matters",
+      "Port scanning is detectable: a burst of connection attempts is a clear signal in logs and monitoring",
+      "Only scan systems you own or are explicitly authorized to scan - unauthorized scanning is often illegal"
+    ],
+    "common_mistakes": [
+      "Scanning systems without authorization (legal and ethical violation - stick to your own systems)",
+      "Treating a scan result as the whole picture without cross-checking the host itself",
+      "Not acting on findings - a scan that reveals exposure but changes nothing is wasted",
+      "Forgetting that scanning is loud and detectable - useful for defenders to know both ways"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1046: Network Service Discovery",
+      "MITRE ATT&CK T1595: Active Scanning",
+      "NIST 800-115: Technical Guide to Information Security Testing and Assessment",
+      "PTES (Penetration Testing Execution Standard): reconnaissance phase"
+    ],
+    "verification_command": "nmap 127.0.0.1 2>/dev/null | grep -c open || echo 'nmap may need installing'",
+    "expected_output": "Count of open ports nmap found on localhost - cross-check each against ss -tln",
+    "hints": [
+      "Only ever scan your own systems or systems you are explicitly authorized to test",
+      "nmap basics: -sn host discovery, -p- all ports, -sV version detection",
+      "Always compare nmap's external view against the host's own ss -tln",
+      "Every open port nmap finds needs a decision: justify it, restrict it, or close it"
+    ],
+    "next_steps": [
+      "Task 088: Firewall fundamentals",
+      "Task 089: iptables - rules, chains, and policy",
+      "Task 097: Detecting reconnaissance in logs"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_083", "netsec_086"],
+    "wsl_compatible": true,
+    "wsl_notes": "nmap works in WSL2 (sudo apt install nmap). Scan only localhost (127.0.0.1) - WSL2's network is NAT'd and isolated, so scanning external hosts from WSL is both unauthorized and pointless. The technique and the defensive mindset transfer fully to real environments."
+  },
+  {
+    "task_id": "netsec_088",
+    "concept_id": "firewall_fundamentals",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 88,
+    "title": "Firewall Fundamentals",
+    "what": "Understand host firewall fundamentals on Linux: the concept of default-deny, the netfilter framework underneath, and the relationship between iptables, nftables, ufw, and firewalld as front-ends to it.",
+    "why": "A firewall is the enforced boundary of your network attack surface. Service minimization reduces what listens; the firewall controls what can even reach those services. Understanding the model - before the syntax - is what lets you reason about any firewall tool you encounter.",
+    "when": "Before configuring any firewall. Designing network controls. Auditing existing firewall posture. Choosing between firewall front-ends. Understanding why traffic is or is not getting through.",
+    "core_principle": "Default Deny - A firewall's strength is what it blocks by default. Allow only what is explicitly needed; deny everything else. The deny is the security, the allows are the exceptions.",
+    "career_relevance": {
+      "cloud_security": "Cloud security groups and NACLs are firewalls with the same default-deny logic - the mental model is identical and central to cloud work.",
+      "security_engineer": "Firewall design and audit are recurring deliverables; understanding the netfilter model underneath every tool is essential.",
+      "devsecops": "Host firewalls and network policies are codified into infrastructure; the default-deny model is what you encode."
+    },
+    "instruction": "Understand the firewall landscape (mostly READ - configuration is the next tasks):\n1. See what firewall tooling is present: `which iptables nft ufw firewall-cmd 2>/dev/null`\n2. Check the current netfilter rules (the layer underneath everything): `sudo iptables -L -n -v 2>/dev/null | head -20` or `sudo nft list ruleset 2>/dev/null | head -20`\n3. Check high-level front-end status: `sudo ufw status verbose 2>/dev/null || sudo firewall-cmd --state 2>/dev/null || echo 'no high-level front-end active'`\n4. Understand the model - all front-ends ultimately program netfilter in the kernel:\n   - iptables: the long-standing rule syntax (tables, chains, rules)\n   - nftables: the modern replacement for iptables\n   - ufw: 'uncomplicated firewall' - a simple front-end (Ubuntu/Debian)\n   - firewalld: a zone-based front-end (RHEL/Fedora)\n5. Understand the three default chains for host traffic: INPUT (to this host), OUTPUT (from this host), FORWARD (routed through this host)\n6. Understand policy: a chain has a default policy (ACCEPT or DROP) applied when no rule matches - default-deny means that policy is DROP\n7. Reflect: the goal of the next tasks is a default-deny INPUT policy with explicit allows for only the services you need",
+    "command_hint": "sudo iptables -L -n -v 2>/dev/null | head -20 || sudo nft list ruleset 2>/dev/null | head -20",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/netfilter/",
+        "purpose": "Kernel netfilter state",
+        "security_significance": "The kernel layer that every firewall front-end ultimately programs",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/iptables/",
+        "purpose": "Where iptables rules are persisted on Debian/Ubuntu (when iptables-persistent is used)",
+        "security_significance": "Persisted rules must be reviewed - they define the boot-time firewall posture",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ufw/",
+        "purpose": "ufw configuration and rule files",
+        "security_significance": "Defines the ufw firewall posture, including default policies",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Default-deny means an un-allowed service is unreachable even if it is listening - a powerful safety net",
+      "Default-allow means every listening service is reachable unless a specific rule blocks it - fragile and error-prone",
+      "All front-ends program the same netfilter core - rules from different tools can conflict or stack confusingly",
+      "INPUT protects the host, OUTPUT can limit exfiltration, FORWARD matters when the host routes traffic",
+      "A firewall complements but does not replace service minimization - use both"
+    ],
+    "common_mistakes": [
+      "Configuring a firewall without first setting a default-deny policy (allows mean nothing without a deny baseline)",
+      "Mixing front-ends (ufw and raw iptables) and creating conflicting or invisible rules",
+      "Forgetting OUTPUT and FORWARD chains exist - focusing only on INPUT",
+      "Assuming a firewall replaces the need to minimize listening services - it complements, not replaces"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Guidelines on Firewalls and Firewall Policy",
+      "CIS Benchmark Section 3.5: Configure firewall (iptables/nftables/ufw/firewalld)",
+      "PCI-DSS Requirement 1: Install and maintain network security controls"
+    ],
+    "verification_command": "sudo iptables -L INPUT -n 2>/dev/null | head -1 || sudo nft list chains 2>/dev/null | head -3 || echo 'check firewall tooling'",
+    "expected_output": "The INPUT chain header (showing its current default policy) or a list of nft chains",
+    "hints": [
+      "Learn the model before the syntax: netfilter is the engine; iptables/nft/ufw/firewalld are steering wheels",
+      "Three host chains: INPUT (inbound to host), OUTPUT (outbound from host), FORWARD (routed through)",
+      "Default-deny = the chain policy is DROP, and you add explicit ACCEPT rules for what you need",
+      "Pick ONE front-end and stick with it to avoid conflicting rules"
+    ],
+    "next_steps": [
+      "Task 089: iptables - rules, chains, and policy",
+      "Task 090: Building a default-deny firewall",
+      "Task 092: ufw and firewalld - the simpler front-ends"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_083", "netsec_087"],
+    "wsl_compatible": true,
+    "wsl_notes": "Firewall tooling is present in WSL2 and iptables/nft commands run, but WSL2's NAT'd network and lack of inbound exposure make the firewall less consequential than on a real server. Read and experiment freely - the model and syntax transfer directly to production systems where the firewall genuinely matters."
+  },
+  {
+    "task_id": "netsec_089",
+    "concept_id": "iptables",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 89,
+    "title": "iptables - Rules, Chains, and Policy",
+    "what": "Work with iptables directly: read the table/chain/rule structure, add and delete rules, match on protocol/port/source, and set chain policies. Build the mechanical skill before assembling a full firewall.",
+    "why": "iptables is still the most widely encountered firewall syntax on Linux servers, and nftables shares its concepts. Being able to read and write iptables rules is a baseline network-security skill - you will meet it on real systems constantly.",
+    "when": "Configuring or auditing server firewalls. Reading existing rule sets during an assessment. Troubleshooting why traffic is blocked or allowed. Adding a targeted rule during incident response. Understanding firewall front-ends' generated rules.",
+    "core_principle": "Explicit, Ordered Rules - A firewall is an ordered list of explicit match-and-act rules over a default policy. Order matters: the first matching rule wins.",
+    "career_relevance": {
+      "cloud_security": "Cloud security group rules are conceptually iptables rules - protocol, port, source, action. Reading one means reading the other.",
+      "security_engineer": "Auditing and writing firewall rules is routine; iptables fluency is expected on Linux-heavy estates.",
+      "devsecops": "Host firewall rules are codified in configuration management - you need to read and reason about the generated iptables."
+    },
+    "instruction": "Practice iptables mechanics (use sudo; these are practice rules - we will clean up):\n1. List the filter table with line numbers: `sudo iptables -L -n -v --line-numbers`\n2. List a single chain: `sudo iptables -L INPUT -n -v`\n3. Add a practice rule - allow loopback (always safe and correct): `sudo iptables -A INPUT -i lo -j ACCEPT`\n4. Add a rule matching a protocol and port: `sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT`\n5. Add a rule matching a source: `sudo iptables -A INPUT -s 192.0.2.0/24 -p tcp --dport 80 -j ACCEPT`\n6. View your additions with line numbers: `sudo iptables -L INPUT -n --line-numbers | tail -5`\n7. Delete a rule by line number: `sudo iptables -D INPUT <line-number>` (use a number from step 6)\n8. Understand rule anatomy: -A append / -I insert / -D delete; -p protocol; --dport destination port; -s source; -i in-interface; -j target (ACCEPT/DROP/REJECT)\n9. IMPORTANT cleanup - flush your practice rules so you do not leave a half-built firewall: `sudo iptables -F INPUT` (this only flushes rules, not policy - and on WSL/most practice systems INPUT policy is ACCEPT so this is safe)",
+    "command_hint": "sudo iptables -L INPUT -n -v --line-numbers",
+    "filesystem_paths": [
+      {
+        "path": "/etc/iptables/rules.v4",
+        "purpose": "Persisted IPv4 iptables rules (with iptables-persistent)",
+        "security_significance": "The boot-time firewall posture - rules here are what is actually enforced after a reboot",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/iptables/rules.v6",
+        "purpose": "Persisted IPv6 iptables rules",
+        "security_significance": "IPv6 rules are commonly forgotten - an IPv4-only firewall leaves IPv6 wide open",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Rules are evaluated in order - the first match wins, so a broad ACCEPT early can defeat later DROPs",
+      "Live iptables changes do NOT persist across reboot unless explicitly saved - a reboot can silently revert your firewall",
+      "An IPv4-only rule set leaves IPv6 unprotected - ip6tables must be configured too",
+      "REJECT replies to the sender (faster failures); DROP silently discards (stealthier) - both have uses",
+      "Flushing rules without thinking can either lock you out or expose the host, depending on the default policy"
+    ],
+    "common_mistakes": [
+      "Forgetting rule order matters - placing a permissive rule before the restrictive ones",
+      "Making live changes and never saving them, so a reboot wipes the firewall",
+      "Configuring IPv4 (iptables) and ignoring IPv6 (ip6tables) entirely",
+      "Flushing chains without checking the default policy first (lockout or exposure risk)",
+      "Confusing -A (append to end) with -I (insert at top) and getting ordering wrong"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Guidelines on Firewalls and Firewall Policy",
+      "CIS Benchmark Section 3.5: Firewall configuration",
+      "PCI-DSS Requirement 1: Network security controls configuration and review"
+    ],
+    "verification_command": "sudo iptables -L INPUT -n 2>/dev/null | wc -l",
+    "expected_output": "Line count of the INPUT chain listing (header plus any rules) - should drop back down after you flush practice rules",
+    "hints": [
+      "Rule anatomy: -A/-I/-D (append/insert/delete), -p (protocol), --dport (port), -s (source), -i (interface), -j (target)",
+      "Order is everything - use --line-numbers to see and manage rule positions",
+      "Live rules vanish on reboot unless saved (iptables-save / iptables-persistent)",
+      "Always handle IPv6 with ip6tables - do not leave it as an open back door"
+    ],
+    "next_steps": [
+      "Task 090: Building a default-deny firewall",
+      "Task 092: ufw and firewalld - the simpler front-ends",
+      "Task 093: Persisting and auditing firewall rules"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_088"],
+    "wsl_compatible": true,
+    "wsl_notes": "iptables runs in WSL2 and you can add/list/delete rules to learn the mechanics. WSL2's NAT'd network means the rules have little real effect on inbound traffic, and the firewall does not persist the way it would on a server. Practice the syntax here; apply it for real on a VM or cloud instance."
+  },
+  {
+    "task_id": "netsec_090",
+    "concept_id": "iptables",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 90,
+    "title": "Building a Default-Deny Firewall",
+    "what": "Assemble a complete, correct host firewall: allow loopback, allow established/related return traffic, allow only the specific services needed, then set a default-deny policy - in the right order, with lockout safety in mind.",
+    "why": "This is where the firewall concepts become a real control. A correctly ordered default-deny rule set is one of the highest-impact protections you can apply to a host. Building it wrong locks you out or leaves you exposed - building it right is a defining network-security skill.",
+    "when": "Hardening any host before exposure. Establishing a secure baseline. Remediating audit findings. Rebuilding a firewall after an incident. Any time a host needs a real, enforced network boundary.",
+    "core_principle": "Order, Then Deny - Build the allow rules in the correct order first, verify they work, and only then drop the policy to deny. The sequence is the safety.",
+    "career_relevance": {
+      "cloud_security": "A default-deny security group with explicit, minimal allows is the exact pattern you build constantly in cloud environments.",
+      "security_engineer": "Designing and reviewing default-deny firewalls is core, recurring security-engineering work.",
+      "devsecops": "Codifying a correct default-deny host firewall into configuration management is a standard hardening deliverable."
+    },
+    "instruction": "Build a default-deny firewall the SAFE way - allows first, deny last. (On a remote server this order prevents lockout; practice the discipline here.)\n\n1. FIRST, allow loopback - internal communication must never break: `sudo iptables -A INPUT -i lo -j ACCEPT`\n2. SECOND, allow established/related return traffic - so your own outbound connections get replies: `sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`\n3. THIRD, allow the specific services you need - e.g. SSH so you do not lock yourself out: `sudo iptables -A INPUT -p tcp --dport 22 -m conntrack --ctstate NEW -j ACCEPT`\n4. (Add any other genuinely-needed services the same way - and only those.)\n5. VERIFY the allow rules are in place and correctly ordered: `sudo iptables -L INPUT -n -v --line-numbers`\n6. ONLY NOW, set the default policy to DROP: `sudo iptables -P INPUT DROP`\n7. Confirm the finished firewall: `sudo iptables -L INPUT -n -v`\n8. Test it still works: `ping -c 2 127.0.0.1` (loopback) should succeed; your SSH session (if remote) should stay alive\n9. CLEANUP - restore to a permissive practice state so you do not leave a partial firewall: `sudo iptables -P INPUT ACCEPT && sudo iptables -F INPUT`\n10. Reflect: the order (loopback -> established -> needed services -> THEN deny) is what prevents lockout. On a real remote server, never set DROP before the allow rules exist.",
+    "command_hint": "sudo iptables -A INPUT -i lo -j ACCEPT && sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT && sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT && sudo iptables -L INPUT -n",
+    "filesystem_paths": [
+      {
+        "path": "/etc/iptables/rules.v4",
+        "purpose": "Where the completed firewall must be persisted to survive reboot",
+        "security_significance": "A correctly-built firewall that is not saved is gone after the next reboot",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/net/nf_conntrack",
+        "purpose": "The connection tracking table that makes ESTABLISHED,RELATED matching work",
+        "security_significance": "Connection tracking is what lets a default-deny firewall still allow return traffic for legitimate outbound connections",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The conntrack ESTABLISHED,RELATED rule is essential - without it, default-deny breaks your own outbound connections' replies",
+      "Order is the safety mechanism: loopback and SSH allows MUST exist before the policy becomes DROP, or you lock yourself out",
+      "On a remote server, setting -P INPUT DROP before the SSH allow rule terminates your access instantly",
+      "A default-deny INPUT chain means any new listening service is unreachable until you explicitly allow it - a deliberate, valuable friction",
+      "An unsaved firewall reverts on reboot - the host silently loses its protection"
+    ],
+    "common_mistakes": [
+      "Setting the DROP policy before adding the allow rules - the classic lockout",
+      "Forgetting the ESTABLISHED,RELATED rule, so outbound connections appear to half-work",
+      "Forgetting to allow loopback, breaking local inter-process communication",
+      "Building it perfectly and never saving it, so a reboot wipes it",
+      "Allowing more services than actually needed - defeating the minimization the firewall is meant to enforce"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Guidelines on Firewalls and Firewall Policy",
+      "CIS Benchmark 3.5: Ensure a default-deny firewall policy with explicit allows",
+      "PCI-DSS Requirement 1: Restrict inbound and outbound traffic to that which is necessary"
+    ],
+    "verification_command": "sudo iptables -L INPUT -n 2>/dev/null | grep -c ACCEPT",
+    "expected_output": "Count of ACCEPT rules in INPUT during the build (loopback, established, SSH = 3+); 0 after cleanup",
+    "hints": [
+      "The safe order: loopback -> established/related -> needed services -> THEN default DROP",
+      "conntrack ESTABLISHED,RELATED is non-negotiable - it is what keeps your outbound traffic working",
+      "On a real remote host, the SSH allow rule must exist BEFORE you set -P INPUT DROP, no exceptions",
+      "Build it, verify it, test it - then persist it; an unsaved firewall is a temporary firewall"
+    ],
+    "next_steps": [
+      "Task 091: Network segmentation concepts",
+      "Task 092: ufw and firewalld - the simpler front-ends",
+      "Task 093: Persisting and auditing firewall rules"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["netsec_089"],
+    "wsl_compatible": true,
+    "wsl_notes": "You can build the full rule set in WSL2 to practice the order and syntax, and conntrack matching works. However WSL2's NAT'd network means the firewall has little real inbound effect and does not persist like a server's would. Crucially: practice the SAFE ORDERING here so it is second nature when you build a firewall on a real remote server where getting the order wrong locks you out."
+  }
+]

@@ -1,0 +1,634 @@
+[
+  {
+    "task_id": "netsec_109",
+    "concept_id": "vpn_concepts",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 109,
+    "title": "VPN Concepts and Encrypted Tunnels",
+    "what": "Understand VPNs and encrypted tunnels: what problem they solve, the difference between site-to-site and remote-access VPNs, how WireGuard and IPsec/OpenVPN differ in approach, and the security properties a tunnel does and does not provide.",
+    "why": "VPNs are how traffic crosses untrusted networks safely - remote workers reaching internal systems, sites linking across the internet, cloud networks bridging to on-prem. Understanding the model lets you reason about any VPN technology, judge its security properties, and spot where a tunnel creates a false sense of safety.",
+    "when": "Designing remote access. Connecting networks or cloud VPCs. Reviewing how traffic crosses untrusted links. Evaluating VPN technology choices. Investigating whether a tunnel is configured securely.",
+    "core_principle": "Trust the Tunnel, Not the Path - A VPN makes an untrusted network safe to traverse by encrypting and authenticating the traffic. The tunnel is the trust boundary; the path it crosses is assumed hostile.",
+    "career_relevance": {
+      "cloud_security": "Site-to-site VPNs link cloud VPCs to on-prem; client VPNs gate access to private cloud resources - core cloud network architecture.",
+      "security_engineer": "Reviewing VPN design, key management, and split-tunnel decisions is recurring security-engineering work.",
+      "devsecops": "WireGuard and similar tunnels increasingly connect build infrastructure and environments - understanding them is practical DevSecOps knowledge."
+    },
+    "instruction": "Build the VPN mental model (mostly conceptual - explore what is present):\n1. Check for VPN tooling: `which wg openvpn 2>/dev/null; ip link show type wireguard 2>/dev/null; lsmod 2>/dev/null | grep -E 'wireguard|tun'`\n2. Understand the two deployment models:\n   - Remote-access VPN: an individual device tunnels into a network (the remote-worker case)\n   - Site-to-site VPN: two networks are bridged by a persistent tunnel between gateways\n3. Understand the technology approaches:\n   - WireGuard: modern, small codebase, fast, key-pair based - easy to audit, increasingly the default\n   - IPsec: long-established standard, complex, widely interoperable - common for site-to-site\n   - OpenVPN: TLS-based, flexible, widely deployed for remote access\n4. Understand what a VPN does and does NOT do:\n   - DOES: encrypt and authenticate traffic across the untrusted path; hide traffic contents from the path\n   - Does NOT: secure the endpoints themselves - a compromised device on a VPN brings the attacker inside\n   - Does NOT: inherently restrict what a connected client can reach - that still needs firewall/segmentation\n5. Understand split tunnel vs full tunnel: split sends only some traffic through the VPN (faster, but the device is on two networks at once - a bridging risk); full tunnel sends everything (more control, more load)\n6. See tunnel interfaces if any exist: `ip -br addr | grep -E 'wg|tun|ipsec'`\n7. Reflect: a VPN extends your trusted network to wherever the client is - which means the client's security is now your security",
+    "command_hint": "which wg openvpn 2>/dev/null; ip -br addr | grep -E 'wg|tun|ipsec' || echo 'no VPN interfaces present'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/wireguard/",
+        "purpose": "WireGuard configuration and key material",
+        "security_significance": "Contains private keys - must be root-only (600); a leaked key lets an attacker join the tunnel",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/openvpn/",
+        "purpose": "OpenVPN server and client configuration, certificates, keys",
+        "security_significance": "Holds the certificate and key material that authenticates tunnel endpoints",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A VPN secures the path, not the endpoints - a compromised connected device is an attacker inside your network",
+      "VPN key/certificate material is as sensitive as SSH private keys - leakage means unauthorized tunnel access",
+      "A connected VPN client still needs firewall and segmentation controls - the tunnel does not limit what it can reach",
+      "Split tunnel puts the client on two networks simultaneously - a potential bridge between trusted and untrusted",
+      "Plaintext or weakly-configured tunnels give a false sense of security - verify the actual cipher and key setup"
+    ],
+    "common_mistakes": [
+      "Believing a VPN secures everything - it secures the path, not the endpoints behind it",
+      "Treating VPN keys/certs casually instead of as high-value secrets",
+      "Assuming VPN-connected clients are automatically restricted - they still need segmentation",
+      "Not understanding the split- vs full-tunnel trade-off and its bridging risk",
+      "Confusing 'encrypted' with 'secure' - configuration and key management still matter"
+    ],
+    "industry_standards": [
+      "NIST 800-77: Guide to IPsec VPNs",
+      "NIST 800-113: Guide to SSL VPNs",
+      "NIST 800-53 AC-17 / SC-8: Remote Access / Transmission Confidentiality and Integrity",
+      "Zero Trust (NIST 800-207): the VPN perimeter is not a substitute for per-resource access control"
+    ],
+    "verification_command": "ip link show 2>/dev/null | grep -cE 'wg|tun|ipsec' || echo 0",
+    "expected_output": "Count of VPN-type interfaces present (0 on a host with no VPN configured)",
+    "hints": [
+      "Two models: remote-access (a device into a network) vs site-to-site (network to network)",
+      "WireGuard = modern/simple/key-based; IPsec = standard/complex; OpenVPN = TLS-based/flexible",
+      "A VPN secures the PATH - endpoint security and segmentation are still your responsibility",
+      "Split tunnel = client on two networks at once = a bridging risk to reason about"
+    ],
+    "next_steps": [
+      "Task 110: Host-based intrusion detection with AIDE",
+      "Task 111: Network forensics - reconstructing an incident",
+      "Task 112: Medium review - secure network access"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_105", "netsec_106"],
+    "wsl_compatible": true,
+    "wsl_notes": "VPN concepts are fully learnable in WSL2; WireGuard kernel support and tooling may or may not be present depending on the distro and kernel. Actually standing up a tunnel is better done on a VM or cloud instance, but the model, the deployment types, and the security-property reasoning transfer completely."
+  },
+  {
+    "task_id": "netsec_110",
+    "concept_id": "host_intrusion_detection",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 110,
+    "title": "Host-Based Intrusion Detection with AIDE",
+    "what": "Use AIDE (Advanced Intrusion Detection Environment) for file integrity monitoring: build a baseline database of critical files, then detect unauthorized changes - the host-based complement to network detection.",
+    "why": "Network detection catches traffic; file integrity monitoring catches the result - the modified binary, the planted backdoor, the tampered config. AIDE answers a question logs often cannot: 'has anything on this host changed that should not have?' It is a cornerstone of host-based intrusion detection.",
+    "when": "Establishing a security baseline on a new system. Detecting persistence and tampering. Post-incident verification (what did the attacker change?). Compliance (file integrity monitoring is widely mandated). Periodic integrity checks.",
+    "core_principle": "Trust a Known-Good Baseline - You cannot detect change without a record of the known-good state. AIDE captures that baseline, then every later check is a comparison against truth.",
+    "career_relevance": {
+      "cloud_security": "File integrity monitoring is a standard control on cloud workloads and a common compliance requirement - AIDE is one of the tools that provides it.",
+      "security_engineer": "FIM baseline management and change investigation are routine; AIDE or an equivalent appears in most hardened environments.",
+      "devsecops": "Integrity checks are baked into hardened images and pipelines - immutable infrastructure makes any detected change immediately suspect."
+    },
+    "instruction": "Practice file integrity monitoring with AIDE (READ-heavy - baseline builds can be slow):\n1. Check for AIDE: `which aide 2>/dev/null || echo 'install with: apt install aide'`\n2. Understand the model: AIDE hashes and records attributes of files defined in its config, stores them in a database, then later re-checks and reports differences\n3. View the configuration - what AIDE watches and how: `grep -vE '^#|^$' /etc/aide/aide.conf 2>/dev/null | head -30 || cat /etc/aide.conf 2>/dev/null | grep -vE '^#|^$' | head -30`\n4. Understand the rule syntax: lines like `/etc  NORMAL` mean 'watch /etc with the NORMAL attribute set' (permissions, ownership, hashes, timestamps)\n5. Understand the workflow (do not run a full build if it is slow on your system):\n   - Initialize the baseline database: `sudo aideinit` (or `sudo aide --init`)\n   - The new database is written, then promoted to the reference database\n   - Later, check for changes: `sudo aide --check` - reports added, removed, and changed files\n6. Reason about what to watch: system binaries (/usr/bin, /sbin), configs (/etc), libraries, kernel - and what to EXCLUDE: logs, /tmp, /proc, anything expected to change constantly\n7. The critical operational point: AIDE's database itself must be protected and ideally stored offline - an attacker who can edit the baseline can hide their changes\n8. Reflect: AIDE turns 'did something change?' from guesswork into a definitive, evidence-backed answer",
+    "command_hint": "grep -vE '^#|^$' /etc/aide/aide.conf 2>/dev/null | head -20 || echo 'aide not installed - apt install aide'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/aide/aide.conf",
+        "purpose": "AIDE configuration - defines which files are watched and with which attribute checks",
+        "security_significance": "Defines integrity-monitoring coverage; gaps here are blind spots an attacker can exploit",
+        "is_critical": true
+      },
+      {
+        "path": "/var/lib/aide/aide.db",
+        "purpose": "The known-good baseline database AIDE checks against",
+        "security_significance": "If an attacker can modify this, they can hide their tampering - protect it, ideally store a copy offline",
+        "is_critical": true
+      },
+      {
+        "path": "/usr/bin/",
+        "purpose": "A primary integrity-monitoring target - core system binaries",
+        "security_significance": "A tampered binary here is a serious compromise; AIDE detects the change against the baseline",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Without a baseline, file tampering is nearly invisible - AIDE makes it detectable",
+      "The AIDE database is itself a target - a writable baseline lets an attacker hide changes; protect it and keep an offline copy",
+      "Coverage is defined by the config - unwatched directories are integrity blind spots",
+      "Excluding constantly-changing paths (logs, /tmp, /proc) keeps the signal-to-noise usable",
+      "On immutable infrastructure, ANY detected change is immediately suspect - integrity monitoring becomes very high-signal"
+    ],
+    "common_mistakes": [
+      "Never building a baseline (no baseline means no detection)",
+      "Leaving the AIDE database writable or on the same system with no offline copy",
+      "Watching too little (blind spots) or too much (noise from log/temp files)",
+      "Building the baseline AFTER a possible compromise - baselining the tampered state as 'good'",
+      "Building a baseline and then never running --check"
+    ],
+    "industry_standards": [
+      "PCI-DSS Requirement 11.5: Deploy file integrity monitoring",
+      "CIS Benchmark: Configure file integrity checking (AIDE)",
+      "NIST 800-53 SI-7: Software, Firmware, and Information Integrity",
+      "MITRE ATT&CK T1554 / T1543: Compromise Host Software Binary / Create or Modify System Process"
+    ],
+    "verification_command": "ls -la /var/lib/aide/ 2>/dev/null || echo 'no AIDE database - baseline not yet built'",
+    "expected_output": "The AIDE database file if a baseline exists, or a note that none has been built",
+    "hints": [
+      "Workflow: configure what to watch -> aideinit builds the baseline -> aide --check compares against it later",
+      "Build the baseline on a known-good system - never after a suspected compromise",
+      "Protect the database and keep an offline copy - a writable baseline defeats the whole control",
+      "Watch binaries, libraries, and configs; exclude logs, /tmp, /proc and other expected-to-change paths"
+    ],
+    "next_steps": [
+      "Task 111: Network forensics - reconstructing an incident",
+      "Task 112: Medium review - secure network access",
+      "Task 116: Phase 3 capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 15,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_103", "iam_073"],
+    "wsl_compatible": true,
+    "wsl_notes": "AIDE is installable in WSL2 (sudo apt install aide) and the configuration is fully explorable. A full aideinit baseline can be slow and the filesystem differs from a server, so focus on understanding the config and workflow. The integrity-monitoring concepts transfer directly to production hosts and cloud workloads."
+  },
+  {
+    "task_id": "netsec_111",
+    "concept_id": "network_forensics",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 111,
+    "title": "Network Forensics - Reconstructing an Incident",
+    "what": "Apply network forensics to reconstruct what happened during an incident: combine packet captures, connection records, logs, and integrity data into a coherent timeline of attacker network activity.",
+    "why": "Detecting an incident is only the start - you must reconstruct it: how the attacker got in, what they connected to, what data moved, what they left behind. Network forensics turns scattered evidence into a defensible timeline, which is what incident reports, remediation, and (sometimes) legal processes depend on.",
+    "when": "After a confirmed or suspected compromise. Building an incident report. Determining scope and impact ('what was accessed?'). Identifying what to remediate. Preserving evidence. Post-incident reviews.",
+    "core_principle": "Reconstruct the Timeline - Forensics is the discipline of turning fragmentary evidence into an ordered, defensible account of what happened. The timeline is the deliverable.",
+    "career_relevance": {
+      "cloud_security": "Cloud incident reconstruction uses flow logs, audit logs, and snapshots - the same evidence-to-timeline discipline.",
+      "security_engineer": "Incident reconstruction and reporting are defining IR responsibilities - the methodology here is exactly the job.",
+      "devsecops": "Reconstructing how a pipeline or environment was compromised relies on this same multi-source forensic approach."
+    },
+    "instruction": "Practice network forensic reconstruction (scenario: 'an incident is suspected on this host - reconstruct the network story'):\n\n**1. Preserve before you investigate:**\n   - Capture current state first - it is volatile: `ss -tnp state established > /tmp/forensic_connections.txt 2>/dev/null; date >> /tmp/forensic_connections.txt`\n   - Note: in a real incident you preserve memory and disk images too; here, focus on the network evidence discipline\n\n**2. Gather the network evidence sources:**\n   - Live connections (volatile - captured above)\n   - Listening services - any unexpected listener: `sudo ss -tlnp 2>/dev/null`\n   - Auth logs - the access timeline: `sudo grep -E 'Accepted|Failed' /var/log/auth.log 2>/dev/null | tail -30`\n   - Login records: `last -n 20` and `lastb 2>/dev/null | head -10`\n   - Any captured traffic (.pcap files from monitoring)\n\n**3. Build the timeline - order events by time:**\n   - First suspicious access (from auth.log / last) -> when?\n   - Connections established after that access -> to where?\n   - Any new listening service -> appeared when?\n   - Correlate: does the network activity line up with the access events?\n\n**4. Determine scope:**\n   - What external hosts were contacted? `awk '{print $5}' /tmp/forensic_connections.txt | cut -d: -f1 | sort -u`\n   - Was there a large outbound transfer (possible exfiltration)?\n   - What persistence touches the network (cron, modified network configs)?\n\n**5. Write the reconstruction:** A short, time-ordered narrative - initial access, what followed, what was contacted, what was left behind, and confidence level for each point. Practising this structured write-up is the core skill.\n\n**6. Cleanup:** `rm -f /tmp/forensic_connections.txt`",
+    "command_hint": "ss -tnp state established > /tmp/forensic_connections.txt 2>/dev/null && sudo grep -E 'Accepted|Failed' /var/log/auth.log 2>/dev/null | tail -20",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "The authentication timeline - when access happened",
+        "security_significance": "Anchors the incident timeline; correlate every network event against these access events",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/wtmp",
+        "purpose": "Login records, read with the 'last' command",
+        "security_significance": "Shows successful sessions - who was on the host and when, key to the timeline",
+        "is_critical": true
+      },
+      {
+        "path": "/tmp/forensic_connections.txt",
+        "purpose": "Your preserved snapshot of volatile connection state",
+        "security_significance": "Connection state is volatile - preserving it before investigating is core forensic discipline",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Volatile evidence (live connections, process state) must be preserved first - it disappears",
+      "A defensible timeline requires correlating multiple independent sources - one source is rarely enough",
+      "Scope determination ('what was accessed/exfiltrated?') drives remediation and disclosure decisions",
+      "Persistence mechanisms reveal how the attacker intended to stay - and what must be removed",
+      "Every point in the reconstruction should carry a confidence level - state what is certain vs inferred"
+    ],
+    "common_mistakes": [
+      "Investigating before preserving volatile evidence (connections, process state) - destroying it",
+      "Building the story from a single source instead of correlating several",
+      "Producing observations without an ordered timeline",
+      "Stating inferences as certainties - not distinguishing confirmed from probable",
+      "Skipping the written reconstruction - the timeline narrative is the deliverable"
+    ],
+    "industry_standards": [
+      "NIST 800-86: Guide to Integrating Forensic Techniques into Incident Response",
+      "NIST 800-61: Computer Security Incident Handling Guide",
+      "SANS network forensics methodology (FOR572)",
+      "Order of volatility (RFC 3227) - preserve the most volatile evidence first"
+    ],
+    "verification_command": "test -f /tmp/forensic_connections.txt && echo 'evidence snapshot preserved' || echo 'snapshot step not yet done'",
+    "expected_output": "Confirmation the connection snapshot was preserved (or a prompt to do the preservation step)",
+    "hints": [
+      "Preserve volatile evidence FIRST - live connections and process state vanish",
+      "Correlate multiple sources - auth logs, login records, connections, captures - one source is not a timeline",
+      "Order events by time - the timeline is the deliverable, not a list of observations",
+      "Attach a confidence level to each point: confirmed, probable, or inferred"
+    ],
+    "next_steps": [
+      "Task 112: Medium review - secure network access",
+      "Task 113: Long review - network defense in depth",
+      "Task 116: Phase 3 capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "medium_review",
+    "prerequisites": ["netsec_095", "netsec_104", "netsec_110"],
+    "wsl_compatible": true,
+    "wsl_notes": "The forensic methodology works in WSL2 - ss, logs, and last all function. The evidence will be sparse on a quiet WSL system, but practising the discipline - preserve first, correlate sources, build an ordered timeline with confidence levels - is precisely what transfers to real incident response."
+  },
+  {
+    "task_id": "netsec_112",
+    "concept_id": "secure_network_access",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 112,
+    "title": "Medium Review: Secure Network Access",
+    "what": "Review secure network access as an integrated topic: SSH hardening, tunnelling and port forwarding, bastion/jump-host architecture, port knocking, and VPNs - assessed as one coherent access strategy for a host or environment.",
+    "why": "Secure remote access was built across many tasks; reviewing it as one system - well-spaced from the originals - confirms you can design and assess an access strategy, not just recall individual tools. How people and systems reach a host is one of the most consequential security decisions there is.",
+    "when": "Designing remote access for an environment. Auditing how a host or network is reached. Interview practicals on access architecture. Reviewing whether an access path is defensible. Hardening access before exposure.",
+    "core_principle": "Access Is Architecture - Secure access is not one tool, it is a deliberate architecture: where the entry points are, how they are hardened, what sits in front of them, and how the path is encrypted.",
+    "career_relevance": {
+      "cloud_security": "Bastion hosts, client VPNs, and hardened SSH define how cloud environments are reached - this integrated review is core cloud architecture.",
+      "security_engineer": "Assessing and designing access architecture is a recurring, high-impact security-engineering deliverable.",
+      "devsecops": "How pipelines and operators reach infrastructure is an access architecture - reviewing it holistically is essential DevSecOps work."
+    },
+    "instruction": "Review secure network access as one integrated strategy:\n\n**Entry-point hardening:**\n1. SSH server posture: `sudo grep -iE 'permitrootlogin|passwordauthentication|maxauthtries|allowusers|allowgroups' /etc/ssh/sshd_config`\n2. Config valid?: `sudo sshd -t && echo OK`\n\n**What sits in front of the entry point:**\n3. Firewall restricting access to the SSH port?: `sudo iptables -L INPUT -n 2>/dev/null | grep -E '22|ssh' || sudo ufw status 2>/dev/null | grep -i 22`\n4. Bastion/jump-host model - is access funnelled through a single hardened host? (architectural - reason about it)\n\n**Tunnelling and forwarding:**\n5. Recall the forms: local forward (reach a remote service via the SSH host), remote forward (expose a local service), dynamic/SOCKS (a forwarding proxy) - and their risks (an unmanaged remote forward can be an unauthorized exposure)\n6. Check for active forwards/tunnels: `ss -tnp 2>/dev/null | grep ssh`\n\n**Obscurity layers (defense in depth, not a control on their own):**\n7. Recall port knocking - it hides the entry point but is not a substitute for authentication\n\n**Encrypted transport:**\n8. VPN posture - is cross-untrusted-network access tunnelled?: `ip -br addr | grep -E 'wg|tun|ipsec' || echo 'no VPN interfaces'`\n\n**Synthesize:** Map this host's complete access architecture - every way in, how each is hardened, what sits in front, how the path is encrypted. Then write 4 sentences: rate the access architecture, name the weakest entry point, give the top improvement.",
+    "command_hint": "sudo grep -iE 'permitrootlogin|passwordauthentication|allowusers' /etc/ssh/sshd_config && sudo sshd -t && echo OK",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "The primary remote-access entry point's configuration",
+        "security_significance": "SSH is usually the main way in - its hardening is central to the access architecture",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/config",
+        "purpose": "Client-side access configuration - jump hosts, forwards, per-host keys",
+        "security_significance": "Encodes how a user reaches systems, including bastion/ProxyJump routing",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Secure access is layered: hardened entry point + firewall in front + bastion funnel + encrypted transport",
+      "Every entry point is a risk - the architecture should minimize how many there are and harden each",
+      "Tunnelling is powerful and double-edged - an unmanaged remote forward can be an unauthorized exposure",
+      "Obscurity layers (port knocking) raise the bar but are not authentication - never the only control",
+      "The access architecture is only as strong as its weakest entry point"
+    ],
+    "common_mistakes": [
+      "Reviewing SSH in isolation instead of the whole access architecture",
+      "Forgetting tunnelling/forwarding can create access paths that bypass the intended controls",
+      "Treating port knocking or a non-standard port as a real security control rather than an obscurity layer",
+      "Not identifying every entry point - assessing only the obvious one",
+      "Skipping the synthesis - the architecture map and weakest-entry-point call are the deliverable"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-17: Remote Access",
+      "CIS Benchmark Section 5.1: SSH server configuration",
+      "NIST 800-207: Zero Trust - per-resource access, not just perimeter access",
+      "Bastion/jump-host architecture - standard secure-access pattern"
+    ],
+    "verification_command": "sudo sshd -t 2>/dev/null && echo 'SSH config valid' || echo 'SSH config has errors or sshd not installed'",
+    "expected_output": "Confirmation the SSH config is valid (or errors to fold into the assessment)",
+    "hints": [
+      "Access is an architecture: entry points + their hardening + what sits in front + encrypted transport",
+      "Map EVERY way in - not just SSH; tunnels and forwards create paths too",
+      "Obscurity (port knocking, odd ports) is a layer, never the control",
+      "The architecture is only as strong as its weakest entry point - name it in the synthesis"
+    ],
+    "next_steps": [
+      "Task 113: Long review - network defense in depth",
+      "Task 114: Short review - network security tooling",
+      "Task 116: Phase 3 capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "medium_review",
+    "prerequisites": ["netsec_105", "netsec_106", "netsec_107", "netsec_108", "netsec_109"],
+    "wsl_compatible": true,
+    "wsl_notes": "The review commands run in WSL2 (some assume openssh-server is installed). WSL is rarely network-exposed, so this is design practice - but the access-architecture assessment skill is exactly what transfers to production environments and cloud."
+  },
+  {
+    "task_id": "netsec_113",
+    "concept_id": "network_defense_in_depth",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 113,
+    "title": "Long Review: Network Defense in Depth",
+    "what": "A comprehensive, well-spaced review assembling the entire Phase 3 toolkit - attack-surface analysis, firewalls, kernel hardening, segmentation, secure access, monitoring, and detection - into a single layered network-defense assessment of a host or environment.",
+    "why": "This is the long-interval synthesis of network security: the layers were learned across tasks 81-112, reviewed in pieces, and must now combine into one coherent defense-in-depth picture. Being able to assess network security holistically, well after first learning the parts, is exactly the capability a network-security audit or interview demands.",
+    "when": "Comprehensive network security assessments. Pre-deployment defense reviews. Senior interview practicals ('walk me through assessing this environment's network defenses'). Producing a network security posture report. Designing a layered defense.",
+    "core_principle": "Defense in Depth - No single network control is sufficient. Layered, independent controls mean an attacker who defeats one still faces the next. Assess the layers together; the depth is the defense.",
+    "career_relevance": {
+      "cloud_security": "Cloud network defense layers security groups, NACLs, host firewalls, segmentation, and monitoring - the same defense-in-depth synthesis, at cloud scale.",
+      "security_engineer": "A layered network defense assessment is a defining deliverable; doing it holistically and well-spaced from initial learning is interview-grade mastery.",
+      "devsecops": "Network defense is codified across infrastructure - a holistic review verifies the whole layered stack is coherent and complete."
+    },
+    "instruction": "Produce a complete network defense-in-depth assessment. Work the layers, then synthesize.\n\n**LAYER 1 - Attack surface (what is there to defend?):**\n   - Interfaces, listening services, exposure: `ip -br addr; sudo ss -tulnp 2>/dev/null; ss -tln | grep -E '0.0.0.0|\\[::\\]'`\n\n**LAYER 2 - Firewall (what can reach the surface?):**\n   - Default policy, essentials, ordering, persistence, IPv6: `sudo iptables -L INPUT -n -v 2>/dev/null; sudo ip6tables -L INPUT -n 2>/dev/null | head -1`\n\n**LAYER 3 - Kernel hardening (is the stack itself hardened?):**\n   - `sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null`\n\n**LAYER 4 - Segmentation (how far can a compromise spread?):**\n   - Routing capability and reachable networks: `cat /proc/sys/net/ipv4/ip_forward; ip route`\n\n**LAYER 5 - Secure access (how is the host reached, and is it hardened?):**\n   - `sudo grep -iE 'permitrootlogin|passwordauthentication' /etc/ssh/sshd_config; sudo sshd -t && echo OK`\n\n**LAYER 6 - Monitoring (would you see traffic and activity?):**\n   - Log sources and capture readiness: `ls /var/log/ | grep -E 'auth|syslog|messages'; sudo tcpdump -D 2>/dev/null | wc -l`\n\n**LAYER 7 - Detection (would you know if a control failed?):**\n   - Host-based detection: `sudo auditctl -l 2>/dev/null | wc -l; ls /var/lib/aide/ 2>/dev/null`\n   - Recall: recon detection, fail2ban, IDS concepts\n\n**SYNTHESIZE - the deliverable (write 6-7 sentences):**\n- Rate the overall network defense posture (strong / adequate / weak)\n- Identify which LAYER is weakest and what specifically is missing or misconfigured\n- Trace one attack scenario: an external attacker targeting the most-exposed service - which layers would slow or stop them, and where is the gap?\n- List the top 3 improvements in priority order\n- Note one thing the network defense does well\n\nThis layered assessment with a written synthesis is exactly what you would deliver as a network security engineer or present in an interview.",
+    "command_hint": "sudo ss -tulnp 2>/dev/null; sudo iptables -L INPUT -n 2>/dev/null | head -3; sysctl net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Layer 1 ground truth - the attack surface",
+        "security_significance": "The authoritative listening/connection data the whole assessment builds on",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/iptables/rules.v4",
+        "purpose": "Layer 2 - the persisted firewall posture",
+        "security_significance": "What the firewall actually enforces after a reboot - a core layer of the defense",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sysctl.d/",
+        "purpose": "Layer 3 - persistent kernel network hardening",
+        "security_significance": "The boot-time stack-hardening posture - a defense layer below the firewall",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Layer 5 - the primary secure-access entry point",
+        "security_significance": "How the host is reached - a critical layer in the overall defense",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Layers 6 and 7 - monitoring and detection data",
+        "security_significance": "Whether activity would be seen and an intrusion noticed - the awareness layers",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Defense in depth means independent layers - an attacker defeating one still faces the next",
+      "The weakest layer defines the practical posture - a strong firewall does not compensate for no detection",
+      "Tracing one concrete attack scenario through the layers reveals exactly where the real gap is",
+      "Prevention layers (firewall, hardening, segmentation) and awareness layers (monitoring, detection) are both required",
+      "A layer that exists but is misconfigured (default-ACCEPT firewall, no baseline for AIDE) is not a layer at all"
+    ],
+    "common_mistakes": [
+      "Assessing layers in isolation instead of as one layered defense",
+      "Focusing on prevention and ignoring whether monitoring and detection exist",
+      "Not tracing a concrete attack scenario through the layers - staying abstract",
+      "Listing findings flat, with no layer-by-layer structure, no priorities, no posture rating",
+      "Only reporting weaknesses and never crediting what the defense does well"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Guidelines on Firewalls and Firewall Policy",
+      "NIST 800-53 SC and SI families: System and Communications Protection / System and Information Integrity",
+      "CIS Benchmark Section 3: Network Configuration",
+      "Defense in Depth (NSA/CISA) - layered, independent security controls"
+    ],
+    "verification_command": "echo \"Surface: $(ss -tuln | grep -c LISTEN) listening | Firewall: $(sudo iptables -L INPUT -n 2>/dev/null | grep -c ACCEPT) ACCEPT rules | Detection: $(sudo auditctl -l 2>/dev/null | wc -l) audit rules\"",
+    "expected_output": "A one-line snapshot across three layers - listening services, firewall rules, audit rules - a quick health indicator for the assessment",
+    "hints": [
+      "Seven layers: surface, firewall, kernel hardening, segmentation, secure access, monitoring, detection",
+      "Trace ONE concrete attack scenario through all the layers - that reveals the real gap",
+      "Both prevention layers AND awareness layers must exist - check for both",
+      "The synthesis - posture rating, weakest layer, attack trace, prioritized fixes, one strength - is the deliverable"
+    ],
+    "next_steps": [
+      "Task 114: Short review - network security tooling",
+      "Task 115: Short review - Phase 3 concepts consolidation",
+      "Task 116: Phase 3 capstone"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 24,
+    "exposure_type": "long_review",
+    "prerequisites": ["netsec_098", "netsec_101", "netsec_102", "netsec_108", "netsec_112"],
+    "wsl_compatible": true,
+    "wsl_notes": "All seven layers can be inspected in WSL2; some components (auditd, AIDE, openssh-server) may be absent - note their absence as a detection/access gap in the assessment. WSL's network is simpler than a server's, but the layered assessment methodology and the written-synthesis skill transfer directly to production audits and interviews."
+  },
+  {
+    "task_id": "netsec_114",
+    "concept_id": "network_security_tooling",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 114,
+    "title": "Short Review: Network Security Tooling",
+    "what": "A brisk consolidation of Phase 3's tooling: for each common task, recall the right tool and its core usage - ip, ss, tcpdump, nmap, iptables/ufw, fail2ban, dig, sysctl, AIDE - confirming fluent, instinctive tool selection.",
+    "why": "Phase 3 introduced a lot of tools. Right before the concepts review and capstone, a fast pass over 'which tool, what does it do, core syntax' surfaces any tool that has not stuck and confirms the practical fluency the capstone assumes.",
+    "when": "Refreshing the toolkit before the capstone. Pre-interview practical review. Quick self-assessment of network-security tooling. Diagnosing which tool needs another hands-on pass.",
+    "core_principle": "Fluent Tooling - Instinctive tool selection is what makes network security work fast. Knowing the right tool for each question - without hesitating - is the practical foundation.",
+    "career_relevance": {
+      "cloud_security": "These tools (or their cloud equivalents) are used constantly - fluency keeps cloud network work fast and accurate.",
+      "security_engineer": "Interviews include practical tool questions; instinctive recall of the right tool and its syntax is exactly what is tested.",
+      "devsecops": "Network security automation is built from these tools - fluency is the prerequisite for codifying them."
+    },
+    "instruction": "Rapid tooling review - for each task, name the tool and core usage, then run the check:\n\n1. Show interfaces, addresses, routes? -> Tool: `ip` (`ip -br addr`, `ip route`)\n2. Show listening sockets and connections, with owning process? -> Tool: `ss` (`ss -tulnp`)\n3. Capture and read live traffic with filters? -> Tool: `tcpdump` (`tcpdump -i any -nc 10 'port 443'`)\n4. Scan a host for open ports and service versions? -> Tool: `nmap` (`nmap -sV 127.0.0.1`) - only on your own systems\n5. Configure host firewall rules? -> Tool: `iptables` / `ufw` / `firewalld` (`iptables -L -n -v`, `ufw status`)\n6. Automatically block IPs that probe/brute-force? -> Tool: `fail2ban` (`fail2ban-client status`)\n7. Query DNS and inspect resolution? -> Tool: `dig` / `nslookup` (`dig example.com +short`)\n8. Read and harden kernel network parameters? -> Tool: `sysctl` (`sysctl net.ipv4.tcp_syncookies`)\n9. Detect unauthorized file changes (host-based detection)? -> Tool: `aide` (`aide --check`)\n10. Run the quick checks above for the tools your system has installed: `which ip ss tcpdump nmap iptables ufw fail2ban-client dig sysctl aide 2>/dev/null`\n\nSelf-score: for each of the 9 tasks, did the tool AND its core syntax come instantly? Anything that made you pause is the tool to revisit hands-on.",
+    "command_hint": "which ip ss tcpdump nmap iptables ufw fail2ban-client dig sysctl aide 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/",
+        "purpose": "The data source behind ip and ss",
+        "security_significance": "Understanding that tools read from /proc/net means you can fall back to it if a tool is unavailable or evaded",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/sys/net/",
+        "purpose": "The data source behind sysctl for network parameters",
+        "security_significance": "Network hardening state is readable directly here, with or without the sysctl tool",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Tool fluency is what makes investigation and hardening fast - hesitation costs time when it matters",
+      "Knowing the data source behind a tool (ss reads /proc/net) means you are not helpless if the tool is missing or tampered",
+      "Each tool answers a specific question - matching tool to question is the practical core skill",
+      "nmap and similar must only ever be pointed at systems you own or are authorized to test"
+    ],
+    "common_mistakes": [
+      "Knowing tools exist but not their core syntax - so reaching for them is slow",
+      "Not knowing which tool answers which question",
+      "Forgetting the underlying data sources (/proc/net, /proc/sys/net) the tools just present",
+      "Treating this review as trivial and skipping the honest self-score"
+    ],
+    "industry_standards": [
+      "NIST 800-115: Technical Guide to Information Security Testing and Assessment",
+      "NIST 800-94: Guide to Intrusion Detection and Prevention Systems",
+      "CIS Benchmark Section 3: Network Configuration"
+    ],
+    "verification_command": "which ip ss 2>/dev/null | wc -l",
+    "expected_output": "Count of core tools found (ip and ss should both be present - expect 2)",
+    "hints": [
+      "Map each common task to its tool and core syntax - that mapping IS the fluency",
+      "ss reads /proc/net, sysctl reads /proc/sys/net - know the source behind the tool",
+      "Only ever scan systems you own or are authorized to test",
+      "Honest self-score - any hesitation points to the tool to drill hands-on before the capstone"
+    ],
+    "next_steps": [
+      "Task 115: Short review - Phase 3 concepts consolidation",
+      "Task 116: Phase 3 capstone",
+      "Revisit any tool flagged weak by the self-score"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["netsec_096", "netsec_102", "netsec_114"],
+    "wsl_compatible": true,
+    "wsl_notes": "Core tools (ip, ss, sysctl) are present in WSL2; others (tcpdump, nmap, fail2ban, dig, aide) may need installing. Note which are absent and install the ones you want hands-on practice with. The tool-to-task mapping is the key takeaway and transfers fully."
+  },
+  {
+    "task_id": "netsec_115",
+    "concept_id": "network_security_concepts",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 115,
+    "title": "Short Review: Phase 3 Concepts Consolidation",
+    "what": "A final brisk consolidation of Phase 3's concepts - attack surface, firewalls and default-deny, segmentation, kernel hardening, secure access, tunnelling, monitoring, detection, and forensics - through rapid-fire questions immediately before the Phase 3 capstone.",
+    "why": "Right before the capstone, a fast complete pass over the whole phase surfaces any concept that has not fully landed. It is the warm-up that ensures the capstone tests integration and judgement, not gaps in recall.",
+    "when": "Immediately before the Phase 3 capstone. Refreshing the phase before an interview. Quick self-assessment of network security knowledge. Diagnosing which concept needs one more review.",
+    "core_principle": "Consolidate Before You Integrate - A quick, complete pass over the concepts confirms they are all in place before the capstone asks you to use them together.",
+    "career_relevance": {
+      "cloud_security": "Rapid recall of network security fundamentals underpins fast, confident cloud network work.",
+      "security_engineer": "Interviews probe breadth quickly - fluent, broad recall across network security is exactly what is tested.",
+      "devsecops": "Fast, correct recall of these fundamentals keeps security from being the bottleneck in network and infrastructure work."
+    },
+    "instruction": "Rapid concepts consolidation - answer each from memory, then verify:\n\n**Attack surface:**\n1. Q: What five things make up a host's network attack surface? (interfaces, listening services, exposure, connections, routing capability) Verify: `ss -tuln | grep -c LISTEN`\n2. Q: 0.0.0.0 vs 127.0.0.1 binding - what is the security difference?\n\n**Firewall:**\n3. Q: What does 'default-deny' mean, and what three things must a working default-deny INPUT chain include? (policy DROP; allow loopback; allow ESTABLISHED,RELATED; allow needed services) Verify: `sudo iptables -L INPUT -n 2>/dev/null | head -1`\n4. Q: Why does rule order matter in iptables?\n\n**Segmentation:**\n5. Q: What problem does network segmentation solve? (limits blast radius / lateral movement) Verify: `cat /proc/sys/net/ipv4/ip_forward`\n\n**Kernel hardening:**\n6. Q: Name three security-relevant sysctl tunables and what attack each addresses. Verify: `sysctl net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null`\n\n**Secure access:**\n7. Q: Two highest-impact sshd_config hardening settings? Verify: `sudo grep -iE 'permitrootlogin|passwordauthentication' /etc/ssh/sshd_config 2>/dev/null`\n8. Q: What is a bastion host and why use one?\n\n**Monitoring and detection:**\n9. Q: ss vs tcpdump - which answers which kind of question?\n10. Q: IDS vs IPS - what is the difference? Signature vs anomaly detection - the trade-off?\n11. Q: What are the signatures of network reconnaissance? (many ports/one source = scan; many hosts/one source = sweep; rate is the discriminator)\n\n**Forensics:**\n12. Q: In network forensics, what must you do FIRST and why? (preserve volatile evidence - it disappears)\n13. Q: What makes a forensic reconstruction defensible? (an ordered timeline, correlated from multiple sources, with confidence levels)\n\n**Self-score:** How many of the 13 could you answer confidently WITHOUT looking back? Under 11 - revisit that specific task before the capstone.",
+    "command_hint": "ss -tuln | grep -c LISTEN && sudo iptables -L INPUT -n 2>/dev/null | head -1 && cat /proc/sys/net/ipv4/ip_forward",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Attack surface recall checkpoint",
+        "security_significance": "Listening and connection data - the foundation of network security knowledge",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/iptables/rules.v4",
+        "purpose": "Firewall recall checkpoint",
+        "security_significance": "Default-deny, ordering, persistence - core firewall knowledge",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Secure access recall checkpoint",
+        "security_significance": "Top hardening settings - core secure-access knowledge",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "0.0.0.0 binding is reachable from every connected network; 127.0.0.1 is local-only - a major exposure difference",
+      "A default-deny firewall needs loopback + ESTABLISHED,RELATED + needed services allowed, or it breaks or locks out",
+      "Rule order matters - the first matching rule wins, so a broad early ACCEPT defeats later DROPs",
+      "Segmentation limits lateral movement; recon has rate-based signatures; forensics demands preserve-first discipline",
+      "IDS alerts, IPS blocks; signature detection is precise but blind to novel attacks, anomaly catches novel but is noisier"
+    ],
+    "common_mistakes": [
+      "Treating consolidation as optional - the gap you skip is the gap the capstone exposes",
+      "Confident-sounding but wrong answers - verify against the commands",
+      "Not scoring yourself honestly and revisiting weak tasks",
+      "Rushing so fast that recall is not really tested - the point is confident, correct recall",
+      "Recalling commands without the 'why' - the capstone needs reasoning"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Guidelines on Firewalls and Firewall Policy",
+      "NIST 800-53 SC and SI families: System/Communications Protection and System/Information Integrity",
+      "CIS Benchmark Section 3: Network Configuration",
+      "NIST 800-94: Guide to Intrusion Detection and Prevention Systems"
+    ],
+    "verification_command": "ss -tuln | grep -c LISTEN",
+    "expected_output": "Count of listening sockets - a quick confirmation you can still enumerate the attack surface",
+    "hints": [
+      "Be honest with the self-score - the point is to find gaps BEFORE the capstone, not to feel good",
+      "Anything you had to look up is a task to revisit now, while it is quick to fix",
+      "Recall the 'why' alongside the answer - the capstone rewards reasoning",
+      "11+/13 confident answers means you are ready for task 116; below that, targeted review first"
+    ],
+    "next_steps": [
+      "Task 116: Phase 3 Capstone - the full network security assessment",
+      "Revisit any specific task flagged weak by your self-score",
+      "Phase 4: Data Protection & Cryptography begins after the capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "short_review",
+    "prerequisites": ["netsec_100", "netsec_108", "netsec_113", "netsec_114"],
+    "wsl_compatible": true,
+    "wsl_notes": "All consolidation checks run in WSL2; a few assume openssh-server is installed. If a command is unavailable, recall the answer from memory anyway - the knowledge is what is being consolidated, and it transfers fully to real systems."
+  },
+  {
+    "task_id": "netsec_116",
+    "concept_id": "network_security_assessment",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 116,
+    "title": "Phase 3 Capstone: Full Network Security Assessment",
+    "what": "The Phase 3 capstone: conduct a complete, professional network security assessment of the system - attack surface, firewall, kernel hardening, segmentation, secure access, monitoring, and detection - and produce a written assessment report with findings, risk ratings, an attack-scenario walkthrough, and prioritized remediation.",
+    "why": "Phase 3 built every layer of network defense. This capstone proves you can wield them together as a working professional does - producing the kind of network security assessment that cloud security engineers, security engineers, and DevSecOps practitioners deliver as core job output. Passing this means you are ready for Phase 4.",
+    "when": "This IS the work. Network security assessments are recurring deliverables in every security role. This exact exercise - assess the network defenses, write the report - is what you will do on the job and demonstrate in interviews.",
+    "core_principle": "Assess, Walk the Attack, Report - Network security mastery is the ability to comprehensively assess a system's network defenses, trace how an attacker would fare against them, and communicate findings and fixes clearly. The report is the product.",
+    "career_relevance": {
+      "cloud_security": "Cloud network assessments (security groups, NACLs, exposure, flow logs, host controls) are a primary cloud security deliverable - this capstone is its on-host foundation and directly relevant to the Cloud Security Engineer path.",
+      "security_engineer": "The network security assessment report is a defining security-engineering work product. Doing it end-to-end, well, is exactly what gets you hired.",
+      "devsecops": "Assessing network defense posture - and codifying the fixes - is core DevSecOps. This capstone is the manual skill behind the automation."
+    },
+    "instruction": "Conduct a full network security assessment and write a report. Work the sections, collect findings, then produce the deliverable.\n\n**SECTION A - Attack Surface:**\n1. Interfaces and addresses: `ip -br addr`\n2. All listening services with owning process: `sudo ss -tulnp 2>/dev/null`\n3. Externally-exposed services (bound to 0.0.0.0 / [::]): `ss -tln | grep -E '0.0.0.0|\\[::\\]'`\n4. Active connections: `ss -tn state established`\n5. For each exposed service - is it needed? Should it be localhost-only?\n\n**SECTION B - Firewall:**\n6. Default policies (is INPUT default-DROP?): `sudo iptables -L -n 2>/dev/null | grep -E 'Chain (INPUT|OUTPUT|FORWARD)'`\n7. Essentials present (loopback, ESTABLISHED,RELATED) and ordering: `sudo iptables -L INPUT -n -v --line-numbers 2>/dev/null`\n8. Front-end status: `sudo ufw status verbose 2>/dev/null || sudo firewall-cmd --list-all 2>/dev/null`\n9. Persistence and IPv6: `ls /etc/iptables/ 2>/dev/null; sudo ip6tables -L INPUT -n 2>/dev/null | head -1`\n\n**SECTION C - Kernel Hardening:**\n10. Key tunables: `sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_source_route net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies net.ipv4.conf.all.log_martians 2>/dev/null`\n\n**SECTION D - Segmentation:**\n11. Is the host a router?: `cat /proc/sys/net/ipv4/ip_forward`\n12. Reachable networks: `ip route`\n\n**SECTION E - Secure Access:**\n13. SSH posture: `sudo grep -iE 'permitrootlogin|passwordauthentication|maxauthtries|allowusers|allowgroups' /etc/ssh/sshd_config; sudo sshd -t && echo 'sshd OK'`\n14. Is the SSH port firewall-restricted?\n\n**SECTION F - Monitoring and Detection:**\n15. Log sources: `ls /var/log/ | grep -E 'auth|syslog|messages'`\n16. Capture readiness: `sudo tcpdump -D 2>/dev/null | wc -l`\n17. Host-based detection: `sudo auditctl -l 2>/dev/null | wc -l; ls /var/lib/aide/ 2>/dev/null`\n18. Automated response: `sudo fail2ban-client status 2>/dev/null || echo 'fail2ban not active'`\n\n**SECTION G - Activity Check:**\n19. Recent auth events and logins: `sudo grep -E 'Failed|Accepted' /var/log/auth.log 2>/dev/null | tail -15; last -n 10`\n\n**THE DELIVERABLE - write a structured network security assessment report:**\n```\nNETWORK SECURITY ASSESSMENT REPORT\nSystem: <hostname>   Date: <date>   Assessor: <you>\n\n1. EXECUTIVE SUMMARY      (3-4 sentences: overall network posture, headline risk)\n2. CRITICAL FINDINGS      (immediate risk: default-ACCEPT firewall, sensitive service on 0.0.0.0\n                           with no firewall, root SSH + password auth, ip_forward on a non-router,\n                           no detection at all)\n3. HIGH / MEDIUM FINDINGS (weak kernel tunables, missing IPv6 firewall rules, no persistence,\n                           unneeded exposed services, no monitoring/detection coverage)\n4. ATTACK SCENARIO WALKTHROUGH  (pick the most-exposed service; trace an external attacker against\n                                 it through every defense layer - which layers slow or stop them,\n                                 and where is the gap?)\n5. WHAT THE SYSTEM DOES WELL    (at least one - balanced reporting builds credibility)\n6. PRIORITIZED REMEDIATION      (numbered, most important first, each with the concrete fix)\n7. RISK RATING            (Critical / High / Medium / Low - with one-sentence justification)\n```\n\nThis report is the artefact. It is what you would hand to a manager, attach to a ticket, or talk through in an interview. Make it clear, specific, and actionable.",
+    "command_hint": "sudo ss -tulnp 2>/dev/null && sudo iptables -L -n 2>/dev/null | grep -E 'Chain (INPUT|OUTPUT|FORWARD)' && sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Attack surface ground truth - the assessment's starting point",
+        "security_significance": "Authoritative listening and connection data - Section A is built on this",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/iptables/rules.v4",
+        "purpose": "The persisted firewall posture",
+        "security_significance": "What the firewall actually enforces after a reboot - central to the firewall findings",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sysctl.d/",
+        "purpose": "Persistent kernel network hardening",
+        "security_significance": "The boot-time stack-hardening posture - the Section C findings",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "The primary secure-access entry point",
+        "security_significance": "Root login and password auth settings are headline secure-access findings",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Monitoring/detection data and the activity check",
+        "security_significance": "Whether activity would be seen, and the evidence for the Section G activity check",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A default-ACCEPT firewall, a sensitive service on 0.0.0.0 with no firewall, or root SSH plus password auth are critical, report-immediately findings",
+      "ip_forward enabled on a non-router host can silently undermine segmentation regardless of firewall rules",
+      "No monitoring and no detection means a control failure would go unnoticed - an awareness gap is as serious as a prevention gap",
+      "The attack-scenario walkthrough is what proves the assessment is real - it shows exactly where the layered defense holds and where it breaks",
+      "A professional report rates risk, prioritizes concrete fixes, AND notes strengths - balanced reporting is credible reporting"
+    ],
+    "common_mistakes": [
+      "Collecting command output but never producing the structured written report - the report IS the deliverable",
+      "Skipping the attack-scenario walkthrough - without it, the assessment is just an inventory",
+      "Assessing prevention layers but ignoring whether monitoring and detection exist",
+      "Listing findings flat, with no risk rating or prioritization",
+      "Only reporting problems and never noting what the system does well",
+      "Vague remediation ('improve the firewall') instead of concrete, actionable fixes"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Guidelines on Firewalls and Firewall Policy",
+      "NIST 800-53 SC and SI families: System/Communications Protection; System/Information Integrity",
+      "NIST 800-115: Technical Guide to Information Security Testing and Assessment",
+      "CIS Benchmark Section 3: Network Configuration",
+      "NIST 800-53 CA-2 / CA-7: Security Assessments / Continuous Monitoring"
+    ],
+    "verification_command": "echo 'Phase 3 Capstone complete - network security assessment report produced. 116 tasks done.'",
+    "expected_output": "Confirmation - and, more importantly, your completed written network security assessment report",
+    "hints": [
+      "This consolidates every Phase 3 skill (tasks 81-115) - the assessment sections map directly to what you learned",
+      "Collect findings as you work the sections, THEN write the structured report - that is the professional workflow",
+      "The attack-scenario walkthrough is the heart of the report - trace one attacker against every layer",
+      "Critical findings first: default-ACCEPT firewall, exposed sensitive services, root SSH + password auth, no detection",
+      "A great report rates risk, prioritizes concrete fixes, AND credits what is done well",
+      "Save this report - it is a portfolio piece and a model for the network assessments you will do professionally"
+    ],
+    "next_steps": [
+      "Phase 3 complete - Network Security mastered end-to-end",
+      "Task 117: Phase 4 - Data Protection & Cryptography begins (builds on Phases 1-3)",
+      "Phase 4 covers: encryption at rest and in transit, TLS/PKI, certificates, hashing, key management, secrets",
+      "Career goal: Network Security is the closest domain to the Cloud Security Engineer target - you have now covered it fully"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 32,
+    "exposure_type": "mastery",
+    "prerequisites": ["netsec_101", "netsec_108", "netsec_112", "netsec_113", "netsec_115"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full assessment runs in WSL2; some checks assume openssh-server, auditd, AIDE, or fail2ban are installed - note their absence as findings or skip with a note. Findings will be simpler than a production server, but the assessment methodology, the attack-scenario walkthrough, and - crucially - the report-writing skill transfer directly to real cloud and server environments and to interviews."
+  }
+]

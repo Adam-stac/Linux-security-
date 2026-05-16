@@ -1,0 +1,572 @@
+[
+  {
+    "task_id": "dataprot_117",
+    "concept_id": "symmetric_encryption",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 117,
+    "title": "Symmetric Encryption - Protecting Data at Rest",
+    "what": "Use OpenSSL to encrypt and decrypt files with symmetric ciphers (AES-256-CBC, AES-256-GCM). Understand what symmetric encryption provides, its key management requirement, and when to use it.",
+    "why": "Symmetric encryption is the workhorse of data protection - fast, strong, and used everywhere from full-disk encryption to TLS bulk data to secrets at rest. Understanding it at the command line gives you the mental model for every higher-level tool that uses it, and lets you protect individual files directly when needed.",
+    "when": "Encrypting sensitive files before storage or transfer. Protecting backup archives. Encrypting secrets that only one party needs to decrypt. Understanding what full-disk encryption does under the hood. Whenever data must be unreadable at rest.",
+    "core_principle": "Encryption is the Last Line - If storage is compromised, encryption is what makes the data useless to the attacker. It is the protection that persists when every other control fails.",
+    "career_relevance": {
+      "cloud_security": "S3 SSE, EBS encryption, RDS encryption, secrets manager - all use symmetric encryption underneath. Understanding the model is essential cloud security work.",
+      "security_engineer": "Evaluating encryption in use, recommending cipher choices, and verifying implementation are recurring security-engineering tasks.",
+      "devsecops": "Encrypting pipeline secrets, database credentials at rest, and artifact archives are routine DevSecOps activities."
+    },
+    "instruction": "Practice symmetric encryption with OpenSSL:\n1. Create a test file: `echo 'This is sensitive data' > /tmp/plaintext.txt`\n2. Encrypt with AES-256-CBC (will prompt for password): `openssl enc -aes-256-cbc -pbkdf2 -in /tmp/plaintext.txt -out /tmp/encrypted.bin`\n3. Verify it looks like ciphertext: `file /tmp/encrypted.bin && xxd /tmp/encrypted.bin | head -3`\n4. Decrypt it: `openssl enc -d -aes-256-cbc -pbkdf2 -in /tmp/encrypted.bin -out /tmp/decrypted.txt && cat /tmp/decrypted.txt`\n5. Try AES-256-GCM (authenticated encryption - preferred): `openssl enc -aes-256-gcm -pbkdf2 -in /tmp/plaintext.txt -out /tmp/encrypted_gcm.bin 2>/dev/null || echo 'GCM via enc not supported this way - use EVP API'`\n6. Understand the difference: CBC encrypts but does not authenticate (tampering undetected); GCM provides authenticated encryption (AEAD) - tampering detected\n7. Check available ciphers: `openssl enc -list 2>/dev/null | head -20`\n8. Cleanup: `rm -f /tmp/plaintext.txt /tmp/encrypted.bin /tmp/decrypted.txt /tmp/encrypted_gcm.bin`",
+    "command_hint": "echo 'sensitive data' > /tmp/test.txt && openssl enc -aes-256-cbc -pbkdf2 -in /tmp/test.txt -out /tmp/test.enc && openssl enc -d -aes-256-cbc -pbkdf2 -in /tmp/test.enc && rm /tmp/test.txt /tmp/test.enc",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssl/",
+        "purpose": "System SSL/TLS configuration and certificates",
+        "security_significance": "System-wide trust store and configuration - central to TLS verification",
+        "is_critical": true
+      },
+      {
+        "path": "/dev/urandom",
+        "purpose": "Kernel CSPRNG - source of cryptographic randomness",
+        "security_significance": "All cryptographic key and IV generation must use a CSPRNG; /dev/urandom is the standard source on Linux",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The encryption is only as strong as the key/password - a weak password means weak encryption regardless of the cipher",
+      "CBC mode does not authenticate - an attacker can tamper with ciphertext without detection; prefer AEAD (GCM) modes",
+      "-pbkdf2 is required for modern secure key derivation from a password; without it, OpenSSL uses a weak legacy KDF",
+      "The key must be kept secret and separate from the ciphertext - collocating them undermines the encryption entirely",
+      "Encrypted data is not backed up by encryption - you still need backups, and the key itself must be backed up separately"
+    ],
+    "common_mistakes": [
+      "Omitting -pbkdf2 and using the insecure legacy key derivation",
+      "Storing the encryption key or password next to the encrypted file",
+      "Using CBC when AEAD (GCM or ChaCha20-Poly1305) would provide better security",
+      "Encrypting data and then losing the key - encrypted data without a key is permanently inaccessible",
+      "Using encryption as a substitute for access control rather than a complement to it"
+    ],
+    "industry_standards": [
+      "NIST SP 800-38D: GCM mode for authenticated encryption",
+      "NIST SP 800-132: Key derivation using PBKDF2",
+      "FIPS 140-2/3: Approved cryptographic algorithms",
+      "NIST 800-53 SC-28: Protection of Information at Rest"
+    ],
+    "verification_command": "openssl enc -aes-256-cbc -pbkdf2 -pass pass:test -in /dev/null -out /dev/null 2>/dev/null && echo 'OpenSSL AES-256-CBC available' || echo 'check openssl installation'",
+    "expected_output": "OpenSSL AES-256-CBC available",
+    "hints": [
+      "Always use -pbkdf2 with password-based OpenSSL encryption - the legacy default is insecure",
+      "AEAD modes (GCM, ChaCha20-Poly1305) are preferred - they encrypt AND authenticate",
+      "The cipher is not the secret - the key is. Protect the key, not the algorithm name",
+      "Encrypt, then verify you can decrypt, before deleting the original"
+    ],
+    "next_steps": [
+      "Task 118: Asymmetric encryption and key pairs",
+      "Task 119: Hashing - integrity without encryption",
+      "Task 122: GPG for file and message protection"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_035", "netsec_081"],
+    "wsl_compatible": true,
+    "wsl_notes": "OpenSSL is available in WSL2 and all commands work identically. /dev/urandom is present and is the CSPRNG. This is an excellent task to practice fully in WSL."
+  },
+  {
+    "task_id": "dataprot_118",
+    "concept_id": "asymmetric_encryption",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 118,
+    "title": "Asymmetric Encryption and Key Pairs",
+    "what": "Generate RSA and elliptic-curve (EC) key pairs with OpenSSL. Understand the public/private key model, what each key is used for, and the fundamental difference from symmetric encryption.",
+    "why": "Asymmetric encryption solves the key-distribution problem: you can share the public key openly, and only the private key holder can decrypt. This underpins TLS, SSH, code signing, email encryption, and certificate authorities - every major secure communication protocol. The mental model here is foundational.",
+    "when": "Generating keys for TLS certificates. Setting up SSH (same model). Code signing. Encrypting a message for someone else. Understanding how certificate authorities work. Any time a key must be shared safely.",
+    "core_principle": "Public Distributes, Private Decrypts - The public key can be shared with everyone; it encrypts or verifies. The private key must stay secret; it decrypts or signs. The asymmetry is the security.",
+    "career_relevance": {
+      "cloud_security": "TLS certificates, ACM, cloud KMS, and SSH access to instances all use asymmetric cryptography - this is the foundation of cloud authentication and encryption.",
+      "security_engineer": "Key-pair management, certificate generation, and PKI design are core security-engineering responsibilities.",
+      "devsecops": "Generating and rotating TLS certificates and signing keys for pipelines is everyday DevSecOps work."
+    },
+    "instruction": "Generate and inspect key pairs:\n1. Generate an RSA-4096 private key: `openssl genrsa -out /tmp/private.pem 4096 2>/dev/null && echo 'RSA key generated'`\n2. Extract the public key: `openssl rsa -in /tmp/private.pem -pubout -out /tmp/public.pem 2>/dev/null`\n3. Inspect the private key: `openssl rsa -in /tmp/private.pem -text -noout 2>/dev/null | head -5`\n4. Inspect the public key: `openssl rsa -pubin -in /tmp/public.pem -text -noout 2>/dev/null | head -5`\n5. Generate a modern EC key (smaller, faster, equally strong): `openssl ecparam -name prime256v1 -genkey -noout -out /tmp/ec_private.pem 2>/dev/null && echo 'EC key generated'`\n6. Extract EC public key: `openssl ec -in /tmp/ec_private.pem -pubout -out /tmp/ec_public.pem 2>/dev/null`\n7. Compare sizes: `wc -c /tmp/private.pem /tmp/public.pem /tmp/ec_private.pem /tmp/ec_public.pem`\n8. Understand the relationship: encrypt with public, decrypt with private; sign with private, verify with public\n9. Encrypt a small secret with the public key: `echo 'secret message' | openssl rsautl -encrypt -pubin -inkey /tmp/public.pem -out /tmp/secret.enc 2>/dev/null && echo 'encrypted'`\n10. Decrypt with the private key: `openssl rsautl -decrypt -inkey /tmp/private.pem -in /tmp/secret.enc 2>/dev/null`\n11. Cleanup: `rm -f /tmp/private.pem /tmp/public.pem /tmp/ec_private.pem /tmp/ec_public.pem /tmp/secret.enc`",
+    "command_hint": "openssl genrsa -out /tmp/test_key.pem 2048 2>/dev/null && openssl rsa -in /tmp/test_key.pem -pubout 2>/dev/null | head -3 && rm /tmp/test_key.pem",
+    "filesystem_paths": [
+      {
+        "path": "~/.ssh/id_ed25519",
+        "purpose": "SSH private key - an asymmetric key pair you already know",
+        "security_significance": "Must be 600; the public key (.pub) goes on servers; same public/private model as RSA/EC",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssl/private/",
+        "purpose": "System private key storage - TLS server private keys",
+        "security_significance": "Must be root-only (600/640); a leaked TLS private key enables server impersonation and decryption of past traffic",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The private key must never leave the system that needs it - sharing it undermines the entire model",
+      "EC keys at 256-bit provide equivalent security to RSA-3072 at a fraction of the size - prefer EC for new work",
+      "RSA direct encryption is rarely used for bulk data - it is slow and limited in size; it is used to encrypt a symmetric key (hybrid encryption)",
+      "A key without a passphrase is an unprotected private key - if the file is stolen, access is immediate",
+      "Key size matters: RSA-1024 is broken, RSA-2048 is minimum, RSA-4096 or EC-256 is recommended"
+    ],
+    "common_mistakes": [
+      "Generating private keys without a passphrase for 'convenience'",
+      "Sharing the private key instead of the public key",
+      "Using RSA-1024 or RSA-2048 when EC-256 is equally secure and far more efficient",
+      "Confusing which key does what: public encrypts/verifies, private decrypts/signs",
+      "Not backing up private keys - a lost private key means lost access or lost ciphertext"
+    ],
+    "industry_standards": [
+      "NIST SP 800-57: Key management recommendations",
+      "NIST SP 800-186: EC cryptography recommendations",
+      "FIPS 186-5: Digital Signature Standard - RSA and ECDSA",
+      "NIST 800-53 SC-12: Cryptographic Key Establishment and Management"
+    ],
+    "verification_command": "openssl genrsa 2048 2>/dev/null | openssl rsa -pubout 2>/dev/null | head -1",
+    "expected_output": "-----BEGIN PUBLIC KEY----- (confirming key generation and extraction works)",
+    "hints": [
+      "Public key: encrypt and verify. Private key: decrypt and sign. Memorise this - it underpins everything",
+      "EC-256 (prime256v1 / P-256) is the modern recommendation - smaller than RSA-4096, equally secure",
+      "Asymmetric encryption is slow - in practice it encrypts a random symmetric key, not the data itself (hybrid encryption)",
+      "Always add a passphrase to private keys - it encrypts the key file itself"
+    ],
+    "next_steps": [
+      "Task 119: Hashing - integrity without encryption",
+      "Task 120: Digital signatures - authentication and non-repudiation",
+      "Task 123: TLS and certificate fundamentals"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["dataprot_117", "iam_054"],
+    "wsl_compatible": true,
+    "wsl_notes": "OpenSSL key generation works fully in WSL2. Generated keys are for practice - delete them after. The key-pair mental model is the same as SSH keys you have already used."
+  },
+  {
+    "task_id": "dataprot_119",
+    "concept_id": "hashing",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 119,
+    "title": "Hashing - Integrity Without Encryption",
+    "what": "Use cryptographic hash functions (SHA-256, SHA-512) to verify file integrity, detect tampering, and understand what hashing does and does not provide. Practice with sha256sum, sha512sum, and OpenSSL dgst.",
+    "why": "Hashing is the foundation of integrity verification. It is how you prove a downloaded file was not tampered with, how passwords are stored without storing the plaintext, and how digital signatures work. It appears everywhere in security - understanding it well is non-negotiable.",
+    "when": "Verifying downloaded software or packages. Detecting file tampering (AIDE uses hashes). Storing passwords. Digital signatures. Checksumming data for integrity. Any time you need to prove data has not changed.",
+    "core_principle": "Hash as Fingerprint - A hash is a fixed-size fingerprint of data. The same data always produces the same hash; different data produces a different hash. You cannot go backwards from the hash to the data.",
+    "career_relevance": {
+      "cloud_security": "Content hashing underpins S3 integrity checks, container image verification, and supply-chain security. Fundamental cloud security knowledge.",
+      "security_engineer": "Hash verification is daily work - verifying packages, checking file integrity, and understanding password storage all depend on this.",
+      "devsecops": "Pipeline artifact integrity, container image signing, and dependency verification all use cryptographic hashes. Core DevSecOps practice."
+    },
+    "instruction": "Practice hashing for security:\n1. Hash a file: `echo 'test data' > /tmp/hashtest.txt && sha256sum /tmp/hashtest.txt`\n2. Hash again - same output: `sha256sum /tmp/hashtest.txt`\n3. Modify the file and observe the hash change: `echo 'modified' >> /tmp/hashtest.txt && sha256sum /tmp/hashtest.txt`\n4. Verify a file against a known hash: `echo 'test data' > /tmp/verify.txt && sha256sum /tmp/verify.txt > /tmp/verify.sha256 && sha256sum -c /tmp/verify.sha256`\n5. Tamper and detect it: `echo 'tampered' >> /tmp/verify.txt && sha256sum -c /tmp/verify.sha256`\n6. SHA-512 (longer, still common): `sha512sum /tmp/hashtest.txt`\n7. Hash with OpenSSL: `openssl dgst -sha256 /tmp/hashtest.txt`\n8. Hash from stdin (useful in pipes): `echo 'some data' | sha256sum`\n9. Understand what hashing is NOT: it is not encryption - you cannot recover the original from the hash\n10. Understand collision resistance: a good hash function makes it computationally infeasible to find two inputs producing the same hash - MD5 and SHA-1 have known weaknesses here, use SHA-256 or SHA-512\n11. Cleanup: `rm -f /tmp/hashtest.txt /tmp/verify.txt /tmp/verify.sha256`",
+    "command_hint": "echo 'test' | sha256sum && echo 'test' | sha512sum",
+    "filesystem_paths": [
+      {
+        "path": "/etc/shadow",
+        "purpose": "Stores password hashes (not plaintext passwords)",
+        "security_significance": "Passwords are hashed with a KDF (bcrypt, SHA-512-crypt); a stolen shadow file requires cracking the hashes, not reading plaintext",
+        "is_critical": true
+      },
+      {
+        "path": "/var/lib/dpkg/info/",
+        "purpose": "Package integrity data including MD5 sums of installed files",
+        "security_significance": "dpkg uses checksums to verify package file integrity - an early form of host-based integrity checking",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "MD5 and SHA-1 have known collision vulnerabilities - do not use them for security purposes; use SHA-256 or SHA-512",
+      "Hashing alone does not provide authentication - an attacker can replace both the file and its hash; use a digital signature or HMAC",
+      "Password hashing must use a KDF (bcrypt, Argon2, scrypt, SHA-512-crypt) with a salt - plain SHA-256 is insufficient for passwords",
+      "A hash verifies integrity, not authenticity - it proves the content has not changed, not who created it",
+      "Hash length matters: SHA-256 = 256 bits = 64 hex chars; SHA-512 = 512 bits = 128 hex chars"
+    ],
+    "common_mistakes": [
+      "Using MD5 or SHA-1 for security purposes - they are cryptographically broken for integrity use",
+      "Storing the hash next to the file without a signature - an attacker can replace both",
+      "Confusing hashing with encryption - you cannot decrypt a hash",
+      "Using plain SHA-256 to store passwords - it is fast, which makes brute-forcing easy; use a KDF",
+      "Assuming a matching hash proves authenticity (it proves integrity, not who made it)"
+    ],
+    "industry_standards": [
+      "NIST SP 800-107: SHA-2 hash algorithm recommendations",
+      "NIST SP 800-132: Password-based key derivation (salted hashing)",
+      "FIPS 180-4: Secure Hash Standard",
+      "CIS Benchmark: Verify package integrity using checksums"
+    ],
+    "verification_command": "echo 'integrity check' | sha256sum | awk '{print length($1), $1}'",
+    "expected_output": "64 [64-char hex string] - confirming SHA-256 produces a 256-bit (64 hex char) output",
+    "hints": [
+      "sha256sum -c file.sha256 verifies a file against a stored checksum - use this to detect tampering",
+      "SHA-256 minimum for security; SHA-512 for higher assurance; avoid MD5 and SHA-1",
+      "Hashing ≠ encryption: no key, no decryption, no secrecy - just a fingerprint",
+      "For passwords: use a KDF with salt (bcrypt, Argon2) not raw SHA"
+    ],
+    "next_steps": [
+      "Task 120: Digital signatures - authentication and non-repudiation",
+      "Task 121: HMAC - keyed integrity",
+      "Task 126: Password hashing and storage"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["dataprot_117"],
+    "wsl_compatible": true,
+    "wsl_notes": "sha256sum, sha512sum, and openssl dgst all work fully in WSL2. This is an ideal task to practice completely in WSL."
+  },
+  {
+    "task_id": "dataprot_120",
+    "concept_id": "digital_signatures",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 120,
+    "title": "Digital Signatures - Authentication and Non-Repudiation",
+    "what": "Create and verify digital signatures with OpenSSL: sign a file with a private key and verify with the corresponding public key. Understand what signatures prove - and what they do not.",
+    "why": "A hash proves integrity but not authenticity. A digital signature proves both: only the holder of the private key could have produced it, so a valid signature proves origin AND integrity. This underpins software signing, TLS certificates, email signatures, and the entire chain of trust in PKI.",
+    "when": "Signing software releases or artifacts to prove they came from you. Verifying that a downloaded binary was actually released by the vendor. Certificate signing. Email authentication. Code signing in CI/CD pipelines.",
+    "core_principle": "Sign with Private, Verify with Public - A signature proves the signer had the private key. If the public key is trusted, the signature is trusted. The chain of trust flows from key ownership.",
+    "career_relevance": {
+      "cloud_security": "Container image signing (cosign, Notary), code signing, and certificate chain validation are daily cloud security work. This is the foundation.",
+      "security_engineer": "Validating software signatures, designing signing workflows, and understanding PKI trust chains are core security-engineering skills.",
+      "devsecops": "Signing pipeline artifacts and container images, and verifying those signatures in deployment, is standard DevSecOps practice."
+    },
+    "instruction": "Create and verify digital signatures:\n1. Generate a key pair for signing: `openssl genrsa -out /tmp/signing_key.pem 2048 2>/dev/null && openssl rsa -in /tmp/signing_key.pem -pubout -out /tmp/signing_pub.pem 2>/dev/null`\n2. Create a file to sign: `echo 'This release is authentic' > /tmp/message.txt`\n3. Sign it (private key signs the hash of the file): `openssl dgst -sha256 -sign /tmp/signing_key.pem -out /tmp/message.sig /tmp/message.txt`\n4. Verify the signature (public key verifies): `openssl dgst -sha256 -verify /tmp/signing_pub.pem -signature /tmp/message.sig /tmp/message.txt`\n5. Tamper and show verification fails: `echo 'tampered' >> /tmp/message.txt && openssl dgst -sha256 -verify /tmp/signing_pub.pem -signature /tmp/message.sig /tmp/message.txt`\n6. Restore and re-verify: `echo 'This release is authentic' > /tmp/message.txt && openssl dgst -sha256 -verify /tmp/signing_pub.pem -signature /tmp/message.sig /tmp/message.txt`\n7. Understand the key point: the signature proves BOTH that the content has not changed (integrity) AND that it was signed by whoever owns the private key (authentication)\n8. Cleanup: `rm -f /tmp/signing_key.pem /tmp/signing_pub.pem /tmp/message.txt /tmp/message.sig`",
+    "command_hint": "openssl dgst -sha256 -sign /tmp/signing_key.pem -out /tmp/message.sig /tmp/message.txt && openssl dgst -sha256 -verify /tmp/signing_pub.pem -signature /tmp/message.sig /tmp/message.txt",
+    "filesystem_paths": [
+      {
+        "path": "/usr/share/keyrings/",
+        "purpose": "GPG public keys used to verify software package signatures on Debian/Ubuntu",
+        "security_significance": "Package verification depends on trusting these keys - a compromised key here means installing arbitrary packages",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/apt/trusted.gpg.d/",
+        "purpose": "Additional trusted GPG keys for apt repository verification",
+        "security_significance": "Controls which repositories are trusted - unauthorised keys here are a supply-chain risk",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A valid signature proves the signer had the private key at the time of signing - trust the signature only if you trust the key",
+      "Signing does not encrypt - the signed content is still readable; it proves authenticity, not secrecy",
+      "A compromised private key allows signature forgery - key revocation and rotation are critical",
+      "The chain of trust: if you trust the CA, you trust its signed certificates, which vouch for end-entity keys",
+      "Non-repudiation: a signer cannot deny having signed if the signature is valid and the key is theirs"
+    ],
+    "common_mistakes": [
+      "Confusing signing (proves origin + integrity) with encryption (provides secrecy)",
+      "Trusting a signature without verifying the signer's key is trustworthy",
+      "Using a weak hash (MD5, SHA-1) in the signature - the signature is only as strong as the hash",
+      "Not revoking a compromised signing key immediately",
+      "Signing in a pipeline without protecting the signing key from the pipeline environment"
+    ],
+    "industry_standards": [
+      "FIPS 186-5: Digital Signature Standard (DSS)",
+      "NIST SP 800-57: Key Management",
+      "NIST 800-53 SC-13: Cryptographic Protection",
+      "Supply chain security: SLSA framework - artifact signing"
+    ],
+    "verification_command": "openssl dgst -sha256 -sign /dev/null /dev/null 2>&1 | head -1 || echo 'openssl dgst signing available'",
+    "expected_output": "Confirmation openssl dgst is available and capable of signing",
+    "hints": [
+      "Sign with private key (dgst -sign), verify with public key (dgst -verify) - opposite of encryption",
+      "The signature covers the HASH of the file, not the file itself - tampering changes the hash, breaking the signature",
+      "A valid signature is only meaningful if the signing key is trusted",
+      "Signing ≠ encrypting - signed content is still visible; it is proven authentic, not hidden"
+    ],
+    "next_steps": [
+      "Task 121: HMAC - keyed integrity without asymmetric keys",
+      "Task 122: GPG for file and message protection",
+      "Task 123: TLS and certificate fundamentals"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["dataprot_118", "dataprot_119"],
+    "wsl_compatible": true,
+    "wsl_notes": "OpenSSL signing and verification work fully in WSL2. The key-pair model is the same as SSH - if that clicked, this will too."
+  },
+  {
+    "task_id": "dataprot_121",
+    "concept_id": "hmac",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 121,
+    "title": "HMAC - Keyed Integrity",
+    "what": "Use HMAC (Hash-based Message Authentication Code) to produce an integrity tag that also proves the holder of a shared secret produced it. Understand where HMAC fits versus plain hashes and versus asymmetric signatures.",
+    "why": "HMAC solves a problem plain hashing cannot: it ties integrity to a secret. An attacker who intercepts data and wants to substitute it cannot produce a valid HMAC without the key. It is used everywhere shared-secret authentication and integrity are needed - JWT, API authentication, TLS MAC, log integrity tags.",
+    "when": "Authenticating API requests (HMAC-SHA256 is common for webhook verification). Producing integrity tags for logs or data when a full PKI is unnecessary. JWT signature verification. Any time you need integrity tied to a shared secret.",
+    "core_principle": "Integrity Plus Secret - HMAC combines a hash with a secret key. Without the key you cannot verify or forge the MAC. It proves both that the data is intact and that the keyholder produced it.",
+    "career_relevance": {
+      "cloud_security": "AWS Signature Version 4, webhook verification, JWT tokens - all use HMAC. Understanding it is essential cloud API security knowledge.",
+      "security_engineer": "HMAC appears in log integrity, API authentication, and session management - evaluating its use is recurring security work.",
+      "devsecops": "Signing webhook payloads, pipeline triggers, and API calls with HMAC is standard DevSecOps practice."
+    },
+    "instruction": "Practice HMAC for integrity verification:\n1. Produce an HMAC-SHA256: `echo -n 'payload data' | openssl dgst -sha256 -hmac 'mysecretkey'`\n2. Same key + same data = same MAC: `echo -n 'payload data' | openssl dgst -sha256 -hmac 'mysecretkey'`\n3. Different key = different MAC (cannot verify without the key): `echo -n 'payload data' | openssl dgst -sha256 -hmac 'wrongkey'`\n4. Simulate webhook verification:\n   - Sender produces: `PAYLOAD='user=alice&action=login' && SIG=$(echo -n $PAYLOAD | openssl dgst -sha256 -hmac 'sharedsecret' | awk '{print $2}')`\n   - Receiver verifies: `EXPECTED=$(echo -n $PAYLOAD | openssl dgst -sha256 -hmac 'sharedsecret' | awk '{print $2}') && [ \"$SIG\" = \"$EXPECTED\" ] && echo 'VALID' || echo 'INVALID'`\n5. Tamper the payload and verify it fails: `PAYLOAD='user=admin&action=login' && EXPECTED=$(echo -n $PAYLOAD | openssl dgst -sha256 -hmac 'sharedsecret' | awk '{print $2}') && [ \"$SIG\" = \"$EXPECTED\" ] && echo 'VALID' || echo 'INVALID'`\n6. Understand the comparison: plain hash = anyone can verify (no secret); HMAC = only keyholders can verify; signature = verifiable with public key (no shared secret needed)",
+    "command_hint": "echo -n 'message' | openssl dgst -sha256 -hmac 'secretkey'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssl/",
+        "purpose": "TLS/SSL configuration where MACs are used in the TLS record layer",
+        "security_significance": "TLS uses HMAC as part of its record integrity mechanism",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "HMAC verification must be done with a constant-time comparison to prevent timing attacks that leak key information",
+      "The key must be secret and sufficiently random - a guessable key means a forgeable HMAC",
+      "HMAC does not provide non-repudiation - anyone with the key can produce a valid MAC, so you cannot prove WHO produced it",
+      "Using the same HMAC key for multiple purposes is risky - derive purpose-specific keys",
+      "Truncated MACs (shortened for convenience) reduce security - use the full output length"
+    ],
+    "common_mistakes": [
+      "Using string comparison (==) instead of constant-time comparison for HMAC verification - enables timing attacks",
+      "Using a predictable or hardcoded secret key",
+      "Confusing HMAC (shared-secret) with a digital signature (asymmetric key) - HMAC does not provide non-repudiation",
+      "Truncating the HMAC output for brevity without understanding the security impact",
+      "Reusing the same key for authentication and integrity checks"
+    ],
+    "industry_standards": [
+      "RFC 2104: HMAC definition",
+      "NIST SP 800-107: Recommendation for applications using approved hash algorithms",
+      "NIST SP 800-185: SHA-3 derived functions (KMAC)",
+      "JWT (RFC 7519): HMAC-SHA256 (HS256) signature verification"
+    ],
+    "verification_command": "echo -n 'test' | openssl dgst -sha256 -hmac 'key' | awk '{print length($2)}'",
+    "expected_output": "64 (HMAC-SHA256 produces a 256-bit = 64 hex character output)",
+    "hints": [
+      "HMAC = hash + secret key; correct MAC proves the keyholder produced it AND the data is intact",
+      "Plain hash: anyone can verify. HMAC: only keyholders can verify. Signature: anyone with the public key can verify",
+      "Always compare HMACs in constant time - use a purpose-built function in real code, never string ==",
+      "HMAC does not provide non-repudiation - both sender and receiver can produce the same MAC"
+    ],
+    "next_steps": [
+      "Task 122: GPG for file and message protection",
+      "Task 123: TLS and certificate fundamentals",
+      "Task 127: Short review - cryptographic primitives"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["dataprot_119", "dataprot_120"],
+    "wsl_compatible": true,
+    "wsl_notes": "HMAC with OpenSSL works fully in WSL2. The webhook verification simulation is a realistic real-world pattern to practice."
+  },
+  {
+    "task_id": "dataprot_122",
+    "concept_id": "gpg_encryption",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 122,
+    "title": "GPG for File and Message Protection",
+    "what": "Use GPG (GNU Privacy Guard) to encrypt, decrypt, sign, and verify files and messages. Manage a GPG keyring. Understand GPG's web-of-trust model versus PKI.",
+    "why": "GPG is the Linux standard for file-level encryption and signing - it is how software packages are verified, how sensitive files are shared, and how email can be encrypted. It combines asymmetric and symmetric encryption (hybrid model) and is the practical tool for the cryptographic primitives you have just learned.",
+    "when": "Encrypting sensitive files for storage or transfer to a specific recipient. Verifying GPG-signed software packages. Signing artifacts in a release pipeline. Encrypted email. Verifying package repository signatures (apt uses GPG).",
+    "core_principle": "GPG Combines the Models - GPG uses asymmetric encryption to safely transfer a symmetric key, which then encrypts the data. It wraps everything you have learned into one practical tool.",
+    "career_relevance": {
+      "cloud_security": "Package signing verification, secrets encryption, and artifact signing all involve GPG or similar tools. Understanding GPG makes every higher-level tool click.",
+      "security_engineer": "GPG key management, verification of signed artifacts, and encryption of sensitive data are routine security-engineering activities.",
+      "devsecops": "Pipeline artifact signing, encrypted secrets in version control, and package integrity verification all use GPG."
+    },
+    "instruction": "Practice GPG for encryption and signing:\n1. Generate a GPG key pair: `gpg --gen-key` (follow prompts - use your real name and a test email; set a passphrase)\n2. List your keys: `gpg --list-keys && gpg --list-secret-keys`\n3. Export your public key (to share): `gpg --armor --export your@email > /tmp/mypubkey.asc && head -3 /tmp/mypubkey.asc`\n4. Encrypt a file to yourself (using your own public key): `echo 'secret content' > /tmp/secret.txt && gpg --armor --encrypt --recipient your@email /tmp/secret.txt`\n5. View the encrypted file: `cat /tmp/secret.txt.asc | head -5`\n6. Decrypt it: `gpg --decrypt /tmp/secret.txt.asc`\n7. Sign a file: `echo 'release content' > /tmp/release.txt && gpg --armor --detach-sign /tmp/release.txt`\n8. Verify the signature: `gpg --verify /tmp/release.txt.sig /tmp/release.txt`\n9. Symmetrically encrypt (password only, no key pair): `echo 'simple secret' | gpg --armor --symmetric > /tmp/sym.gpg && gpg --decrypt /tmp/sym.gpg`\n10. Cleanup: `rm -f /tmp/secret.txt /tmp/secret.txt.asc /tmp/release.txt /tmp/release.txt.sig /tmp/mypubkey.asc /tmp/sym.gpg`",
+    "command_hint": "gpg --list-keys 2>/dev/null || echo 'no GPG keys yet - run: gpg --gen-key'",
+    "filesystem_paths": [
+      {
+        "path": "~/.gnupg/",
+        "purpose": "GPG keyring directory - private keys, public keys, trust database",
+        "security_significance": "Must be 700; the private keyring must be backed up securely and never shared",
+        "is_critical": true
+      },
+      {
+        "path": "/usr/share/keyrings/",
+        "purpose": "System GPG public keys used to verify apt package signatures",
+        "security_significance": "Package trust depends on these keys - compromised keys here allow installing attacker-controlled packages",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A GPG private key without a passphrase is as exposed as an unprotected SSH key - always set a strong passphrase",
+      "The security of GPG-encrypted data depends on the security of the recipient's private key",
+      "GPG's web-of-trust requires explicit trust decisions; PKI delegates trust to a CA - different models for different use cases",
+      "The GPG private keyring (~/.gnupg/) must be backed up securely - losing it means losing access to encrypted data",
+      "Export and import keys through trusted channels; an untrusted public key can be used to trick someone into encrypting to an attacker"
+    ],
+    "common_mistakes": [
+      "Losing the GPG private key or forgetting the passphrase - permanently lose access to encrypted data",
+      "Not verifying the fingerprint of a received public key before trusting it",
+      "Encrypting only to one recipient with no backup - if that key is lost, the data is gone",
+      "Using GPG --symmetric with a weak password",
+      "Leaving the unencrypted plaintext after encrypting (delete the original)"
+    ],
+    "industry_standards": [
+      "RFC 4880: OpenPGP Message Format (the standard GPG implements)",
+      "NIST SP 800-57: Key Management",
+      "Debian/Ubuntu: APT package signature verification using GPG",
+      "NIST 800-53 SC-8 / SC-28: Transmission/Rest confidentiality"
+    ],
+    "verification_command": "gpg --list-keys 2>/dev/null | grep -c pub || echo 0",
+    "expected_output": "Count of GPG public keys in your keyring (at least 1 after key generation)",
+    "hints": [
+      "GPG = hybrid encryption: asymmetric key exchange + symmetric bulk encryption (same model as TLS)",
+      "Always set a passphrase on the GPG private key",
+      "Back up ~/.gnupg/ to a secure location - lost private key = lost ciphertext",
+      "Verify a received public key's fingerprint out-of-band before trusting it"
+    ],
+    "next_steps": [
+      "Task 123: TLS and certificate fundamentals",
+      "Task 124: Certificate authorities and PKI",
+      "Task 127: Short review - cryptographic primitives"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 16,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["dataprot_118", "dataprot_120"],
+    "wsl_compatible": true,
+    "wsl_notes": "GPG works fully in WSL2. Key generation may be slow if there is insufficient entropy - running some disk activity in parallel speeds it up. Generated keys are for practice; keep track of the passphrase if you want to use them in subsequent tasks."
+  },
+  {
+    "task_id": "dataprot_123",
+    "concept_id": "tls_fundamentals",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 123,
+    "title": "TLS and Certificate Fundamentals",
+    "what": "Understand TLS: the handshake, the role of certificates, cipher suites, and what TLS provides (and does not). Inspect TLS connections with OpenSSL's s_client and check certificate details.",
+    "why": "TLS is the encryption layer of the internet - every HTTPS, IMAPS, and SMTPS connection uses it. Understanding the handshake explains how authentication and key agreement work together. Being able to inspect and diagnose a TLS connection is essential for any security role.",
+    "when": "Verifying that a service is using TLS correctly. Inspecting a certificate for validity, SANs, and expiry. Diagnosing TLS connection errors. Assessing the cipher suites a server supports. Any time HTTPS or encrypted protocols are involved.",
+    "core_principle": "TLS Combines Authentication and Encryption - The certificate authenticates the server; the key exchange establishes a session key; the session key encrypts the data. All three steps are required for a secure connection.",
+    "career_relevance": {
+      "cloud_security": "Every cloud service endpoint, load balancer, and API gateway uses TLS. Certificate management, cipher policy, and TLS version enforcement are daily cloud security work.",
+      "security_engineer": "TLS configuration assessment, cipher suite hardening, and certificate lifecycle management are core security-engineering responsibilities.",
+      "devsecops": "Generating and rotating TLS certificates, enforcing TLS configuration in code, and monitoring certificate expiry are standard DevSecOps activities."
+    },
+    "instruction": "Inspect TLS connections and certificates:\n1. Connect to a remote server and inspect its TLS: `echo | openssl s_client -connect google.com:443 -showcerts 2>/dev/null | head -30`\n2. Show just the certificate: `echo | openssl s_client -connect google.com:443 2>/dev/null | openssl x509 -text -noout 2>/dev/null | head -30`\n3. Check expiry date: `echo | openssl s_client -connect google.com:443 2>/dev/null | openssl x509 -noout -dates 2>/dev/null`\n4. Check the Subject Alternative Names (SANs - what domains the cert is valid for): `echo | openssl s_client -connect google.com:443 2>/dev/null | openssl x509 -noout -ext subjectAltName 2>/dev/null`\n5. Check the issuer (the CA that signed it): `echo | openssl s_client -connect google.com:443 2>/dev/null | openssl x509 -noout -issuer 2>/dev/null`\n6. Check TLS version and cipher suite negotiated: `echo | openssl s_client -connect google.com:443 2>/dev/null | grep -E 'Protocol|Cipher'`\n7. Understand the TLS handshake phases: ClientHello (offer) -> ServerHello (agree) -> Certificate (authenticate) -> Key Exchange (agree on session key) -> Encrypted data\n8. Check for weak TLS versions: `echo | openssl s_client -connect google.com:443 -tls1 2>&1 | grep -i 'error\\|alert\\|handshake'` (TLS 1.0 should be rejected by modern servers)",
+    "command_hint": "echo | openssl s_client -connect google.com:443 2>/dev/null | openssl x509 -noout -dates -subject -issuer 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssl/certs/",
+        "purpose": "System CA certificate bundle - trusted root CAs",
+        "security_significance": "These CAs are unconditionally trusted for TLS verification; a rogue CA added here can intercept any HTTPS traffic",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssl/certs/ca-certificates.crt",
+        "purpose": "Concatenated system CA bundle used by most TLS tools",
+        "security_significance": "The ground truth of system-wide TLS trust; audit for unexpected additions",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "TLS authenticates the server but not the client by default - the client must verify the certificate chain",
+      "A certificate with an expired date is a finding - expired certs break trust chains and cause outages",
+      "Weak cipher suites (RC4, 3DES, export ciphers, NULL) or old TLS versions (1.0, 1.1) should be disabled",
+      "SANs define what the cert is valid for - a mismatch with the hostname causes a trust error",
+      "A rogue CA in the system trust store can issue certificates for any domain - a targeted attack"
+    ],
+    "common_mistakes": [
+      "Not checking certificate expiry dates proactively (expired cert = service outage or warning users away)",
+      "Accepting self-signed certificates without understanding what trust you are sacrificing",
+      "Not verifying the full certificate chain - an intermediate CA problem can look like a cert problem",
+      "Using TLS 1.0 or 1.1 which have known vulnerabilities (POODLE, BEAST)",
+      "Not checking SANs when debugging a hostname mismatch error"
+    ],
+    "industry_standards": [
+      "NIST SP 800-52: Guidelines for TLS Implementations",
+      "Mozilla TLS Server Configuration Guide (modern/intermediate/old profiles)",
+      "CIS Benchmark: TLS configuration",
+      "NIST 800-53 SC-8 / SC-17: Transmission Confidentiality / PKI Certificates"
+    ],
+    "verification_command": "echo | openssl s_client -connect google.com:443 2>/dev/null | grep -c 'Cipher'",
+    "expected_output": "1 or more - confirming a TLS connection was established and a cipher suite was negotiated",
+    "hints": [
+      "openssl s_client -connect host:port is the go-to TLS diagnostic tool",
+      "Pipe s_client output to openssl x509 -text to get certificate details",
+      "Check: expiry (-dates), SANs (-ext subjectAltName), issuer (-issuer), negotiated cipher and TLS version",
+      "TLS 1.2 minimum; TLS 1.3 preferred; disable 1.0 and 1.1"
+    ],
+    "next_steps": [
+      "Task 124: Certificate authorities and PKI",
+      "Task 125: Generating and deploying TLS certificates",
+      "Task 128: Medium review - TLS and PKI"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["dataprot_120", "netsec_086"],
+    "wsl_compatible": true,
+    "wsl_notes": "openssl s_client works fully in WSL2 for inspecting real-world TLS connections, assuming outbound HTTPS is available. All certificate inspection commands work identically in WSL2."
+  },
+  {
+    "task_id": "dataprot_124",
+    "concept_id": "pki_and_certificates",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 124,
+    "title": "Certificate Authorities and PKI",
+    "what": "Understand Public Key Infrastructure (PKI): the role of certificate authorities (CAs), the certificate chain of trust, certificate types (root, intermediate, end-entity), and what a certificate actually proves.",
+    "why": "PKI is how the internet establishes trust at scale. Every HTTPS connection, every code-signed binary, every smart-card login relies on PKI. Understanding the chain of trust - what each certificate proves and what it requires you to trust - is foundational security knowledge that explains why HTTPS works, when it can be subverted, and how to manage certificates correctly.",
+    "when": "Evaluating whether a TLS connection is trustworthy. Deploying or renewing certificates. Setting up an internal CA for a private network. Investigating certificate-related warnings or errors. Designing certificate management for cloud infrastructure.",
+    "core_principle": "Trust Is Delegated - You trust a root CA. The root CA signs an intermediate. The intermediate signs your certificate. Each link delegates and constrains trust. The chain is only as strong as its weakest, most-trusted link.",
+    "career_relevance": {
+      "cloud_security": "ACM, Let's Encrypt, internal CAs, and certificate pinning are all PKI. Cloud certificate management is daily work - this model is its foundation.",
+      "security_engineer": "PKI design, CA trust configuration, and certificate lifecycle management are core security-engineering responsibilities.",
+      "devsecops": "Certificate rotation, Let's Encrypt automation, and validating the certificate chain in pipelines are standard DevSecOps activities."
+    },
+    "instruction": "Explore PKI and certificate chains:\n1. Inspect the system CA bundle: `ls /etc/ssl/certs/ | head -10 && awk 'BEGIN{c=0} /BEGIN CERT/{c++} END{print c\" CAs trusted\"}' /etc/ssl/certs/ca-certificates.crt`\n2. Inspect a root CA certificate: `openssl x509 -in /etc/ssl/certs/ISRG_Root_X1.pem -text -noout 2>/dev/null | grep -E 'Issuer|Subject|Not After|CA:' | head -10 || ls /etc/ssl/certs/*.pem 2>/dev/null | head -3`\n3. Examine a real certificate chain: `echo | openssl s_client -connect github.com:443 -showcerts 2>/dev/null | grep -E 'subject|issuer' | head -10`\n4. Understand certificate types:\n   - Root CA: self-signed, in the trust store, the ultimate trust anchor\n   - Intermediate CA: signed by root, signs end-entity certs (allows root to stay offline)\n   - End-entity: the cert a server presents, signed by intermediate\n5. Understand certificate fields: Subject (who it is), Issuer (who signed it), SANs (what domains/IPs it covers), Valid dates, Public key, Key Usage, Extended Key Usage\n6. Check what a cert is allowed to do: `echo | openssl s_client -connect github.com:443 2>/dev/null | openssl x509 -noout -ext keyUsage,extendedKeyUsage 2>/dev/null`\n7. Understand trust anchor: if a root CA is in /etc/ssl/certs, ALL certificates signed by it (directly or via intermediates) are trusted - adding a rogue CA is a catastrophic trust compromise\n8. Understand certificate revocation concepts: CRL (certificate revocation list) and OCSP (online checking) are how compromised certs are invalidated before expiry",
+    "command_hint": "echo | openssl s_client -connect github.com:443 -showcerts 2>/dev/null | grep -E 'subject|issuer' | head -10",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssl/certs/ca-certificates.crt",
+        "purpose": "The system's concatenated trusted CA bundle",
+        "security_significance": "Every CA here is unconditionally trusted for all TLS connections; rogue additions enable MITM against any site",
+        "is_critical": true
+      },
+      {
+        "path": "/usr/local/share/ca-certificates/",
+        "purpose": "Where custom/internal CA certificates are placed to be trusted system-wide",
+        "security_significance": "Adding a CA here (then running update-ca-certificates) makes it globally trusted - audit this location",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Any CA in the system trust store can issue valid certificates for any domain - compromise of a trusted CA is catastrophic",
+      "An intermediate CA keeps the root offline and limits the blast radius of an intermediate compromise",
+      "Certificate revocation (CRL/OCSP) is imperfect - clients may not check, and revocation data may be stale",
+      "Adding a corporate or attacker-controlled CA to endpoints enables invisible TLS interception",
+      "Certificate pinning (pinning a specific cert or public key) prevents CA-level attacks but makes rotation harder"
+    ],
+    "common_mistakes": [
+      "Trusting a certificate without verifying the full chain back to a trusted root",
+      "Adding internal CA certificates without auditing all systems that will trust them",
+      "Not monitoring certificate expiry - expired certs cause outages and distrust",
+      "Using a root CA directly to sign end-entity certs (should use intermediates)",
+      "Ignoring revocation checking and failing to revoke compromised certificates"
+    ],
+    "industry_standards": [
+      "RFC 5280: Internet X.509 PKI Certificate and CRL Profile",
+      "NIST SP 800-57: Key Management",
+      "CAB Forum Baseline Requirements: requirements for publicly-trusted CAs",
+      "NIST 800-53 SC-17: Public Key Infrastructure Certificates"
+    ],
+    "verification_command": "awk 'BEGIN{c=0} /BEGIN CERT/{c++} END{print c}' /etc/ssl/certs/ca-certificates.crt 2>/dev/null",
+    "expected_output": "Count of trusted CA certificates in the system bundle (typically 100-150)",
+    "hints": [
+      "Chain: root CA (offline, self-signed) -> intermediate CA (online, signs end-entities) -> end-entity cert (presented by the server)",
+      "Subject = who the cert is for; Issuer = who signed it; if Subject == Issuer, it is self-signed (root or untrusted)",
+      "Every CA in /etc/ssl/certs is unconditionally trusted - audit this store",
+      "update-ca-certificates (Debian) adds certs from /usr/local/share/ca-certificates/ to the system bundle"
+    ],
+    "next_steps": [
+      "Task 125: Generating and deploying TLS certificates",
+      "Task 126: Password hashing and secure storage",
+      "Task 128: Medium review - TLS and PKI"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 15,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["dataprot_123"],
+    "wsl_compatible": true,
+    "wsl_notes": "PKI exploration works fully in WSL2 - the system CA bundle is present and real TLS connections can be inspected. The conceptual model is the key takeaway and transfers directly to all cloud and production environments."
+  }
+]

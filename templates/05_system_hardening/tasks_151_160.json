@@ -1,0 +1,715 @@
+[
+  {
+    "task_id": "hardening_151",
+    "concept_id": "mandatory_access_control",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 151,
+    "title": "SELinux Concepts and Comparison with AppArmor",
+    "what": "Understand SELinux (Security-Enhanced Linux): its type-enforcement model, contexts, policies, and modes. Compare with AppArmor and understand when each is used.",
+    "why": "SELinux is the MAC framework used on RHEL/CentOS/Fedora and many cloud images. AppArmor is used on Ubuntu/Debian. Both implement mandatory access control but with different models. Knowing both means you can work confidently on any enterprise Linux distribution.",
+    "when": "Working on RHEL/CentOS systems. Cloud instance hardening (many cloud AMIs use SELinux). Troubleshooting access denials that are not explained by DAC permissions. Compliance requirements specifying MAC.",
+    "core_principle": "Context is Everything in SELinux - Every process and every file has a security context (label). SELinux policy decides which contexts can interact. A mislabelled file or process is the root cause of most SELinux issues.",
+    "career_relevance": {
+      "cloud_security": "AWS and Azure RHEL-based instances default to SELinux enforcing. Cloud security engineers must understand it.",
+      "security_engineer": "Enterprise Linux environments are predominantly RHEL-based. SELinux troubleshooting is a baseline expectation.",
+      "devsecops": "Container security contexts in Kubernetes (runAsUser, seLinuxOptions) derive from this model. Understanding SELinux clarifies container MAC."
+    },
+    "instruction": "Explore SELinux (on Ubuntu/Debian systems SELinux may not be installed - learn the model):\n1. Check if SELinux is available: `which getenforce sestatus 2>/dev/null || echo 'SELinux not installed on this distro - this is expected on Ubuntu'`\n2. On RHEL-based systems these are the key commands:\n   - Status: `sestatus` (Enforcing/Permissive/Disabled)\n   - Mode: `getenforce`\n   - File context: `ls -Z /etc/passwd`\n   - Process context: `ps -eZ | grep httpd | head -3`\n   - Audit violations: `ausearch -m AVC -ts recent`\n   - Troubleshoot: `audit2why` (explains why something was denied)\n3. Understand SELinux vs AppArmor:\n   - AppArmor: path-based (rules reference file paths), easier to write profiles\n   - SELinux: label-based (rules reference contexts/types), more powerful but more complex\n   - Ubuntu: AppArmor by default\n   - RHEL/CentOS/Fedora: SELinux by default\n4. On Ubuntu, check the available SELinux packages: `apt-cache show selinux-basics 2>/dev/null | head -5 || echo 'see: apt install selinux-basics'`\n5. Understand the three modes: Enforcing (blocks+logs), Permissive (logs only, no block), Disabled (off entirely)\n6. The most dangerous SELinux mistake: `sudo setenforce 0` - sets Permissive mode - common 'fix' that removes all MAC protection",
+    "command_hint": "sestatus 2>/dev/null || aa-status 2>/dev/null | head -5 || echo 'check which MAC framework is active on this system'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/selinux/config",
+        "purpose": "SELinux mode configuration (RHEL/CentOS)",
+        "security_significance": "SELINUX=enforcing is the only production setting; permissive or disabled removes protection",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/audit/audit.log",
+        "purpose": "SELinux AVC denial records",
+        "security_significance": "AVC denials are the diagnostic tool for SELinux issues - also show attempted policy violations",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "setenforce 0 (set Permissive) is equivalent to disabling MAC - attackers do this after gaining root",
+      "An AVC denial in audit.log means MAC prevented something - investigate before blindly allowing it",
+      "File relabelling (restorecon) fixes most context-based SELinux issues without reducing security",
+      "SELinux in Disabled mode requires a reboot to re-enable and a full filesystem relabel"
+    ],
+    "common_mistakes": [
+      "Running setenforce 0 to 'fix' SELinux denials instead of fixing the policy",
+      "Setting SELINUX=permissive in /etc/selinux/config as a permanent fix",
+      "Not understanding that SELinux Permissive mode is NOT protection",
+      "Confusing SELinux and AppArmor commands when switching between distros"
+    ],
+    "industry_standards": [
+      "CIS Benchmark for RHEL: Ensure SELinux is installed and enforcing",
+      "NIST 800-53 AC-3: Access Enforcement (MAC satisfies this control)",
+      "DISA STIG: SELinux must be enforcing on RHEL",
+      "MITRE ATT&CK T1562.001: Impair Defenses - disable SELinux (attacker technique)"
+    ],
+    "verification_command": "getenforce 2>/dev/null || aa-status 2>/dev/null | grep 'profiles in enforce' | head -1 || echo 'check MAC framework status'",
+    "expected_output": "Enforcing (SELinux) or count of AppArmor enforcing profiles - one of these MAC frameworks must be active",
+    "hints": [
+      "Ubuntu uses AppArmor; RHEL/CentOS uses SELinux - know which you are on",
+      "Both have the same purpose: constrain processes beyond DAC",
+      "SELinux Enforcing = protection on; Permissive = logs only, no protection; Disabled = off entirely",
+      "setenforce 0 removes all SELinux protection instantly - never do this in production"
+    ],
+    "next_steps": [
+      "Task 152: Compliance frameworks overview",
+      "Task 153: Log management and rotation",
+      "Task 155: Medium review - comprehensive hardening"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_149"],
+    "wsl_compatible": true,
+    "wsl_notes": "SELinux is not the default on Ubuntu/Debian WSL - AppArmor is used instead. The conceptual comparison and the key commands (sestatus, getenforce, ls -Z) are the learning outcomes. Practice AppArmor in WSL and recall SELinux commands for RHEL-based systems."
+  },
+  {
+    "task_id": "hardening_152",
+    "concept_id": "compliance_frameworks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 152,
+    "title": "Compliance Frameworks Overview",
+    "what": "Understand the major security compliance frameworks - PCI-DSS, ISO 27001, SOC 2, NIST 800-53, CIS Controls - what each covers, who it applies to, and how Linux hardening maps to each.",
+    "why": "Security work does not happen in a vacuum. Compliance frameworks define the requirements that organisations must meet, and they specify controls that map directly to the Linux hardening skills you have built. Understanding which framework applies to which context makes you immediately useful in a professional setting.",
+    "when": "Starting work at any organisation handling payment data (PCI-DSS), seeking certification (ISO 27001, SOC 2), working with government or federal systems (NIST), or building a security programme from scratch (CIS Controls).",
+    "core_principle": "Frameworks Map to Controls - Compliance requirements are not abstract. Each one maps to specific technical controls on Linux systems. Your hardening skills directly satisfy real compliance obligations.",
+    "career_relevance": {
+      "cloud_security": "Cloud security work is compliance-driven. PCI-DSS for payment, ISO 27001 for certification, SOC 2 for SaaS companies - knowing which applies is expected.",
+      "security_engineer": "Security engineers regularly work within compliance constraints. Knowing the frameworks prevents reinventing the wheel.",
+      "devsecops": "Compliance as Code (automating compliance checks in pipelines) requires knowing what the compliance requirements actually are."
+    },
+    "instruction": "Map compliance frameworks to Linux controls:\n\n1. **PCI-DSS** (Payment Card Industry Data Security Standard):\n   - Who: anyone handling card payment data\n   - Key Linux controls: firewall (Req 1), no defaults (Req 2), encrypted transit (Req 4), logging (Req 10), access control (Req 7-9)\n   - Check: `grep ENCRYPT_METHOD /etc/login.defs && ss -tln | grep -c LISTEN`\n\n2. **ISO 27001** (Information Security Management System):\n   - Who: organisations seeking an information security certification\n   - Key Linux controls: access control (A.9), cryptography (A.10), operations (A.12), communications (A.13)\n   - It is a management standard - technical controls are in Annex A\n\n3. **SOC 2** (Service Organisation Control 2):\n   - Who: SaaS and cloud service providers\n   - Five Trust Services Criteria: Security, Availability, Processing Integrity, Confidentiality, Privacy\n   - Security criteria maps directly to most hardening controls\n\n4. **NIST 800-53** (National Institute of Standards and Technology):\n   - Who: US federal systems and influenced by many private-sector standards\n   - Control families: AC (Access Control), AU (Audit), CM (Config), IA (Identity), SC (System/Comms), SI (Integrity)\n   - The most technically detailed framework\n\n5. **CIS Controls v8** (Center for Internet Security):\n   - Who: everyone - a practical prioritised set of controls\n   - Implementation Groups: IG1 (essential), IG2 (foundational), IG3 (organisational)\n   - Most directly maps to Linux hardening tasks\n\n6. Practical mapping exercise: `sudo lynis audit system --quick 2>/dev/null | grep -E 'Suggestion|Warning' | head -10` - for each finding, identify which framework(s) it would satisfy if remediated.",
+    "command_hint": "grep ENCRYPT_METHOD /etc/login.defs && ss -tln | grep -c LISTEN && sudo lynis show version 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/",
+        "purpose": "Logging requirements appear in every major framework",
+        "security_significance": "Log completeness and retention are compliance requirements (PCI-DSS 10, NIST AU)",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Compliance is a floor, not a ceiling - meeting a framework does not mean being secure",
+      "Most frameworks overlap significantly - hardening for CIS Level 1 satisfies requirements across multiple frameworks",
+      "Framework requirements are minimum standards - a capable attacker can still succeed against a compliant system",
+      "Understanding the framework drives the conversation with management (compliance = risk + business language)"
+    ],
+    "common_mistakes": [
+      "Treating compliance as equivalent to security - they are related but not the same",
+      "Not knowing which framework applies to your context (wasted effort on the wrong controls)",
+      "Over-fitting to one framework and missing controls from others that apply",
+      "Confusing ISO 27001 (management standard) with CIS Benchmarks (technical controls)"
+    ],
+    "industry_standards": [
+      "PCI-DSS v4.0: Payment card data security",
+      "ISO/IEC 27001:2022: Information security management",
+      "SOC 2 (AICPA): Trust Services Criteria",
+      "NIST SP 800-53 Rev 5: Security and Privacy Controls",
+      "CIS Controls v8: Implementation Groups"
+    ],
+    "verification_command": "echo 'Framework mapping: PCI-DSS(payments) ISO27001(certification) SOC2(SaaS) NIST800-53(US federal) CIS(universal baseline)'",
+    "expected_output": "The framework mnemonic - recall which framework applies in which context",
+    "hints": [
+      "CIS Controls is the most practically actionable - start there for any hardening work",
+      "PCI-DSS if handling payment card data; SOC 2 if you are a service provider",
+      "NIST 800-53 is the most detailed - it is the reference that other frameworks often defer to",
+      "ISO 27001 is about the management system, not just technical controls"
+    ],
+    "next_steps": [
+      "Task 153: Log management and rotation",
+      "Task 154: Boot security and GRUB hardening",
+      "Task 155: Medium review - comprehensive hardening"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_148"],
+    "wsl_compatible": true,
+    "wsl_notes": "Compliance framework knowledge is entirely conceptual - fully learnable in WSL. The practical mapping exercise uses Lynis which runs in WSL."
+  },
+  {
+    "task_id": "hardening_153",
+    "concept_id": "log_management",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 153,
+    "title": "Log Management and Retention",
+    "what": "Configure rsyslog and logrotate for comprehensive log management: ensure critical logs are collected, set appropriate retention periods, protect log integrity, and understand centralised log forwarding.",
+    "why": "Logs are useless if they are not retained long enough to cover an incident, are overwritten before investigation, or are so large they cannot be searched. Log management is a compliance requirement and a forensic necessity. Every framework requires it; every investigation depends on it.",
+    "when": "Initial system setup. CIS compliance (Section 4). Preparing for a security audit. After an incident revealed log gaps. Building a system that handles sensitive data. Any time log availability for forensics matters.",
+    "core_principle": "Logs Must Outlive the Incident - Incidents are often discovered weeks after they begin. Logs that are rotated away before the investigation destroys the evidence. Retention policy must account for realistic detection timelines.",
+    "career_relevance": {
+      "cloud_security": "Cloud log management (CloudWatch, Azure Monitor retention, S3 log archival) is a daily activity. The same principles apply.",
+      "security_engineer": "Log management is a compliance deliverable and forensic prerequisite. Every major framework requires it.",
+      "devsecops": "Centralised log forwarding from pipelines and services is a standard DevSecOps responsibility."
+    },
+    "instruction": "Audit and configure log management:\n1. Check rsyslog status: `systemctl is-active rsyslog && rsyslogd -v 2>/dev/null | head -2`\n2. View log sources configured: `ls /etc/rsyslog.d/ && cat /etc/rsyslog.conf | grep -vE '^#|^$' | head -20`\n3. Check current log retention: `ls -la /var/log/*.log /var/log/*.gz 2>/dev/null | sort -k6,7 | tail -10`\n4. Inspect logrotate configuration: `cat /etc/logrotate.conf | grep -vE '^#|^$' && ls /etc/logrotate.d/`\n5. Check auth log retention: `cat /etc/logrotate.d/rsyslog 2>/dev/null || cat /etc/logrotate.d/syslog 2>/dev/null | head -20`\n6. Understand key logrotate options: rotate N (keep N copies), daily/weekly/monthly, compress, delaycompress, missingok, notifempty\n7. Verify log completeness - are all key logs present?: `ls -la /var/log/auth.log /var/log/syslog /var/log/kern.log 2>/dev/null`\n8. Check for remote log forwarding config (centralised logging): `grep -r 'remote\\|@@\\|@[0-9]' /etc/rsyslog.conf /etc/rsyslog.d/ 2>/dev/null | head -5`\n9. CIS recommendation: retain logs for 90+ days with at least 1 year for security-sensitive logs",
+    "command_hint": "systemctl is-active rsyslog && ls /var/log/*.log 2>/dev/null | wc -l && cat /etc/logrotate.conf | grep -E 'rotate|compress'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/rsyslog.conf",
+        "purpose": "Main rsyslog configuration - defines what is logged and where",
+        "security_significance": "If critical log sources are not configured here, events are silently dropped",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/logrotate.conf",
+        "purpose": "Global log rotation settings",
+        "security_significance": "Retention settings here define how far back forensic investigation can go",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/logrotate.d/",
+        "purpose": "Per-service log rotation configuration",
+        "security_significance": "Service-specific retention - auth.log retention is especially important",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Authentication events - most security-relevant log",
+        "security_significance": "Must be retained long enough to cover the incident detection timeline",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Logs rotated before the incident is discovered mean evidence is destroyed before investigation begins",
+      "Local logs can be tampered by root - centralised forwarding is the defence",
+      "Compressed (.gz) rotated logs must be retained - zcat/zgrep can read them without extracting",
+      "An attacker who tampers with local logs cannot tamper with a remote syslog server they cannot reach"
+    ],
+    "common_mistakes": [
+      "Keeping logs for 7 days when incidents are typically discovered after 30+ days",
+      "Not compressing rotated logs (disk space waste leads to premature deletion)",
+      "Sending logs to a remote server the same account could write to (defeating the point)",
+      "Not testing that critical log sources are actually being collected"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 4.2: Configure rsyslog or journald",
+      "PCI-DSS 10.5/10.7: Audit trail retention for at least 1 year (90 days immediately available)",
+      "NIST 800-92: Guide to Computer Security Log Management",
+      "NIST 800-53 AU-11: Audit Record Retention"
+    ],
+    "verification_command": "systemctl is-active rsyslog && ls /var/log/auth.log 2>/dev/null && cat /etc/logrotate.conf | grep -c rotate",
+    "expected_output": "rsyslog active, auth.log present, and at least one rotate setting in logrotate.conf",
+    "hints": [
+      "logrotate 'rotate N' keeps N old copies - multiply by rotation frequency to get retention period",
+      "90-day minimum retention; 365-day for compliance-heavy environments",
+      "Central log forwarding is the only way to protect logs from a root-level attacker",
+      "zcat and zgrep work on .gz compressed logs - retention cost is manageable"
+    ],
+    "next_steps": [
+      "Task 154: Boot security and GRUB hardening",
+      "Task 155: Medium review - comprehensive hardening",
+      "Task 158: Network hardening deep review"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_147", "hardening_152"],
+    "wsl_compatible": true,
+    "wsl_notes": "rsyslog and logrotate are present in WSL2 though rsyslog may not be running by default. The configuration files and the concepts are fully explorable. Remote log forwarding is better tested on a real server."
+  },
+  {
+    "task_id": "hardening_154",
+    "concept_id": "boot_security",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 154,
+    "title": "Boot Security and GRUB Hardening",
+    "what": "Understand boot security: GRUB password protection, secure boot, and how physical access at boot time can bypass all software security controls. Configure GRUB password protection.",
+    "why": "A system with no boot security can be compromised in minutes with physical access - boot into single-user mode, reset root password, done. Boot security is the last line of defense when physical access cannot be prevented (colocated servers, laptops, cloud consoles).",
+    "when": "Hardening systems with physical access exposure (datacentres, laptops). Cloud instance console hardening. CIS benchmark compliance. Building a complete hardening baseline.",
+    "core_principle": "Physical Access Can Bypass Everything - If an attacker can boot the system from a device they control, software security controls are irrelevant. Secure the boot process or accept physical access as an unmitigated risk.",
+    "career_relevance": {
+      "cloud_security": "Cloud serial console and recovery mode access bypass normal auth - understanding boot security is essential for cloud instance hardening.",
+      "security_engineer": "Boot security is a standard hardening checklist item and a common finding during physical security reviews.",
+      "devsecops": "Immutable infrastructure and verified boot (Secure Boot, TPM attestation) are advanced DevSecOps controls building on these fundamentals."
+    },
+    "instruction": "Explore boot security:\n1. Check GRUB configuration: `ls -la /boot/grub/grub.cfg 2>/dev/null && head -10 /boot/grub/grub.cfg 2>/dev/null || echo 'GRUB may not be accessible in WSL'`\n2. Check if GRUB password is set: `sudo grep -r 'password_pbkdf2\\|password ' /boot/grub/grub.cfg /etc/grub.d/ 2>/dev/null | head -5 || echo 'no GRUB password configured'`\n3. Understand the GRUB password process:\n   - Generate a GRUB password hash: `grub-mkpasswd-pbkdf2 2>/dev/null` (enter a test password)\n   - This hash goes into /etc/grub.d/40_custom with set superusers and password_pbkdf2 directives\n   - Then run update-grub to apply\n4. Understand Secure Boot: `mokutil --sb-state 2>/dev/null || echo 'Secure Boot check: mokutil may need installing'`\n5. Understand the threat model:\n   - No GRUB password: anyone with console access can boot single-user, mount the disk, read everything\n   - GRUB password: boots normally unattended, but GRUB editing/recovery requires a password\n   - Secure Boot: verifies bootloader and kernel are signed by a trusted key\n6. Check if the system is a VM/cloud (physical access is through the provider's console): `systemd-detect-virt 2>/dev/null`",
+    "command_hint": "sudo grep -r 'password' /boot/grub/ 2>/dev/null | head -3 || echo 'GRUB password not configured (expected in WSL)'",
+    "filesystem_paths": [
+      {
+        "path": "/boot/grub/grub.cfg",
+        "purpose": "GRUB bootloader configuration",
+        "security_significance": "Compiled from /etc/grub.d/ - contains boot entries and any password configuration",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/grub.d/",
+        "purpose": "Source files for GRUB configuration (run update-grub after changes)",
+        "security_significance": "40_custom is where GRUB passwords and custom entries are added",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/default/grub",
+        "purpose": "GRUB default settings including kernel boot parameters",
+        "security_significance": "GRUB_CMDLINE_LINUX security parameters (e.g. apparmor=1 security=apparmor)",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "No GRUB password on a physical machine = anyone with console access has root in minutes",
+      "Cloud serial console access is equivalent to physical console - applies the same risk",
+      "Single-user mode boot can reset root password without authentication if GRUB is unprotected",
+      "Secure Boot prevents loading an unsigned bootloader/kernel - protects against boot-level malware"
+    ],
+    "common_mistakes": [
+      "Ignoring boot security on 'cloud instances' - cloud consoles provide equivalent access",
+      "Setting a GRUB password and forgetting it - you lose the ability to recover the system",
+      "Using a weak GRUB password - it faces the same cracking risk as any stored hash",
+      "Confusing GRUB password (protects boot menu) with disk encryption (protects data)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 1.4/1.5: GRUB password and boot settings",
+      "NIST 800-53 PE-3: Physical Access Control (boot security is part of this)",
+      "CIS Benchmark: Ensure Secure Boot is enabled",
+      "DISA STIG: GRUB password requirements"
+    ],
+    "verification_command": "sudo grep -c 'password_pbkdf2' /boot/grub/grub.cfg 2>/dev/null || echo '0 (GRUB password not configured)'",
+    "expected_output": "0 or more - count of GRUB password entries. Non-zero means GRUB is password-protected.",
+    "hints": [
+      "grub-mkpasswd-pbkdf2 generates the PBKDF2 hash for the GRUB password",
+      "Add to /etc/grub.d/40_custom, then run update-grub to compile grub.cfg",
+      "Secure Boot + GRUB password + disk encryption = complete boot security stack",
+      "In cloud environments, check whether the provider's console bypasses GRUB entirely"
+    ],
+    "next_steps": [
+      "Task 155: Medium review - comprehensive hardening",
+      "Task 156: Network hardening deep review",
+      "Task 160: Long review - hardening in depth"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_141", "hardening_142"],
+    "wsl_compatible": false,
+    "wsl_notes": "WSL does not use GRUB - Windows manages the boot. The /boot/grub directory may not exist. Focus on understanding the threat model and the configuration steps. Practice GRUB hardening on a Linux VM where you control the full boot process."
+  },
+  {
+    "task_id": "hardening_155",
+    "concept_id": "cis_benchmarks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 155,
+    "title": "Medium Review: Comprehensive Hardening",
+    "what": "Review the full Phase 5 hardening toolkit so far - CIS benchmarks, kernel parameters, service minimisation, filesystem hardening, account hardening, SSH, auditd, AppArmor, compliance frameworks, logging, and boot security - by running a structured assessment.",
+    "why": "Fifteen tasks into Phase 5, a medium-interval review confirms the hardening concepts are integrated before the phase advances to advanced topics. Real hardening work requires all these controls working together; reviewing them as a system reveals how they interlock.",
+    "when": "Mid-phase hardening review. Pre-interview preparation. Quarterly hardening check. Before building a golden image. Any comprehensive hardening engagement.",
+    "core_principle": "Hardening Is a System - Individual controls are important but their value multiplies when applied together. An integrated assessment reveals both the controls and the gaps between them.",
+    "career_relevance": {
+      "cloud_security": "Cloud hardening assessments are exactly this integrated review at cloud scale.",
+      "security_engineer": "Comprehensive hardening assessments are a core deliverable - this review is that skill in practice.",
+      "devsecops": "Validating a hardened golden image requires exactly this systematic check across all layers."
+    },
+    "instruction": "Systematic integrated hardening review:\n\n**Kernel and OS:**\n1. `sysctl kernel.randomize_va_space kernel.dmesg_restrict kernel.kptr_restrict net.ipv4.ip_forward 2>/dev/null`\n2. `grep ENCRYPT_METHOD /etc/login.defs`\n\n**Services:**\n3. `systemctl list-units --type=service --state=running 2>/dev/null | wc -l`\n4. `systemctl is-active avahi-daemon cups 2>/dev/null | sort | uniq -c`\n\n**Filesystem:**\n5. `stat -c '%a %n' /etc/passwd /etc/shadow /etc/group /etc/sudoers 2>/dev/null`\n6. `find / -xdev -perm -4000 -type f 2>/dev/null | wc -l` (SUID count)\n\n**User accounts:**\n7. `awk -F: '$3==0{print $1}' /etc/passwd`\n8. `sudo awk -F: '$2==\"\"{print $1}' /etc/shadow 2>/dev/null | wc -l`\n\n**SSH:**\n9. `sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|passwordauth|maxauthtries|x11forward'`\n\n**Audit and logging:**\n10. `sudo auditctl -l 2>/dev/null | wc -l`\n11. `systemctl is-active rsyslog auditd 2>/dev/null`\n\n**MAC:**\n12. `sudo aa-status 2>/dev/null | grep 'enforce mode' | head -1`\n\n**Overall:**\n13. `sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'`\n\n**Synthesise (5 sentences):** Rate the hardening posture, identify the single weakest layer, name the top 3 fixes in priority order, and note one area that is well-hardened.",
+    "command_hint": "sysctl kernel.randomize_va_space 2>/dev/null && stat -c '%a' /etc/shadow && awk -F: '$3==0{print $1}' /etc/passwd && sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/shadow",
+        "purpose": "Central hardening checkpoint - permissions and algorithm",
+        "security_significance": "Wrong permissions or weak algorithm are the highest-impact user-layer findings",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/sys/kernel/",
+        "purpose": "Kernel hardening state",
+        "security_significance": "Current effective kernel security parameters",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The Lynis hardening index synthesises the entire assessment into one number - track it",
+      "An empty password found in step 8 is an immediate critical finding regardless of everything else",
+      "More than one UID 0 account overrides any other hardening work",
+      "auditctl -l returning 0 rules means there is logging infrastructure but nothing is being watched"
+    ],
+    "common_mistakes": [
+      "Treating a passing score on some sections as overall good posture",
+      "Not writing the synthesis - the posture assessment is the deliverable",
+      "Missing interactions between controls (good SSH hardening is undermined by a world-readable shadow)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark - the reference for every check in this review",
+      "NIST 800-53 - the federal standard all these controls satisfy",
+      "ISO 27001 Annex A - these controls map to information security management"
+    ],
+    "verification_command": "sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index' || echo 'run lynis for overall score'",
+    "expected_output": "Lynis hardening index (target >70; exceptional >85)",
+    "hints": [
+      "Work the sections in order - do not jump around",
+      "Critical findings (empty passwords, extra UID 0) always go in the top 3 fixes",
+      "The Lynis index gives you a single trackable metric - use it to measure improvement",
+      "Synthesis: rate, weakest layer, top 3 fixes, one strength"
+    ],
+    "next_steps": [
+      "Task 156: Network hardening deep review",
+      "Task 157: Privilege escalation prevention",
+      "Task 160: Long review - hardening in depth"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "medium_review",
+    "prerequisites": ["hardening_142", "hardening_144", "hardening_145", "hardening_146", "hardening_147", "hardening_148", "hardening_149", "hardening_151", "hardening_152", "hardening_153"],
+    "wsl_compatible": true,
+    "wsl_notes": "All review commands run in WSL2. Some controls (auditd, boot security, LUKS) will show as absent - note them as gaps. The synthesis skill and the systematic methodology transfer directly."
+  },
+  {
+    "task_id": "hardening_156",
+    "concept_id": "network_hardening",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 156,
+    "title": "Network Hardening Deep Review",
+    "what": "Apply a comprehensive network hardening review combining Phase 3 network controls with Phase 5 CIS requirements: firewall policy, kernel network parameters, service exposure, IPv6 hardening, and the CIS network section checks.",
+    "why": "Network hardening was covered in Phase 3; Phase 5 adds the compliance lens. Seeing the same controls through the CIS/compliance framework ties practical skills to the professional context you will work in. Network hardening is the layer most commonly audited.",
+    "when": "CIS compliance network section. Pre-deployment network review. Quarterly network hardening check. Any time a Lynis audit flags network findings.",
+    "core_principle": "Compliance Maps to Practice - CIS network requirements are the same controls you have already practised, now with explicit standard numbers. Meeting the standard is meeting the practice.",
+    "career_relevance": {
+      "cloud_security": "CIS hardened cloud images implement exactly these network controls. Understanding them at the Linux level makes the cloud abstraction clear.",
+      "security_engineer": "Network hardening assessment against CIS is a standard deliverable.",
+      "devsecops": "Network hardening is codified in infrastructure automation. Knowing the CIS requirements means writing correct code."
+    },
+    "instruction": "CIS-aligned network hardening review:\n\n**CIS 3.1 - Disable unused network protocols:**\n1. Check for dccp, sctp, rds, tipc (rarely needed): `sudo modprobe -n -v dccp 2>/dev/null && echo 'dccp available' || echo 'dccp blocked'`\n2. Block unused protocols: `echo 'install dccp /bin/true' | sudo tee /etc/modprobe.d/cis-network.conf && echo 'install sctp /bin/true' | sudo tee -a /etc/modprobe.d/cis-network.conf`\n\n**CIS 3.2 - Network kernel parameters:**\n3. Full sysctl network check: `sysctl net.ipv4.ip_forward net.ipv4.conf.all.send_redirects net.ipv4.conf.all.accept_source_route net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null`\n\n**CIS 3.3 - IPv6 (if not used, disable):**\n4. Check if IPv6 is in use: `ip -6 addr show | grep -v '^[0-9].*lo' | head -5`\n5. If not needed: `sysctl net.ipv6.conf.all.disable_ipv6 2>/dev/null`\n\n**CIS 3.4 - TCP wrappers / host access control:**\n6. Check /etc/hosts.allow and /etc/hosts.deny: `cat /etc/hosts.allow /etc/hosts.deny 2>/dev/null | grep -vE '^#|^$'`\n\n**CIS 3.5 - Firewall:**\n7. `sudo iptables -L INPUT -n 2>/dev/null | head -3`\n8. `sudo ufw status verbose 2>/dev/null | head -5`\n\n**Synthesise:** Which CIS network sections are PASS/FAIL on this system?",
+    "command_hint": "sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/modprobe.d/",
+        "purpose": "Kernel module loading rules including protocol blocklist",
+        "security_significance": "Adding 'install protocol /bin/true' here prevents a protocol from loading",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/hosts.allow",
+        "purpose": "TCP wrapper allow rules (legacy but still present on many systems)",
+        "security_significance": "Explicitly allows access from specific hosts to wrapped services",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/hosts.deny",
+        "purpose": "TCP wrapper deny rules",
+        "security_significance": "Catch-all deny to complement specific allows",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Unused network protocols (dccp, sctp, rds) have had remote-code-execution CVEs - disabling them removes those attack surfaces",
+      "IPv6 left enabled but unmonitored is a parallel network that bypasses IPv4 controls",
+      "TCP wrappers are a legacy control but still effective for services that support them",
+      "accept_source_route=1 allows packet path manipulation - always 0"
+    ],
+    "common_mistakes": [
+      "Hardening IPv4 network parameters and ignoring the equivalent net.ipv6 parameters",
+      "Not blocking unused kernel modules - they can still be loaded on demand",
+      "Leaving IPv6 enabled and uncontrolled when it is not used",
+      "Thinking hosts.allow/deny replaces a firewall (it does not)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 3: Network Configuration (complete)",
+      "NIST 800-53 SC-5 / SC-7: DoS Protection / Boundary Protection",
+      "PCI-DSS Requirement 1: Network security controls"
+    ],
+    "verification_command": "sysctl net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null",
+    "expected_output": "Both should be 1 on a hardened system",
+    "hints": [
+      "CIS 3.1 = disable unused protocols; 3.2 = network sysctl; 3.3 = IPv6; 3.4 = hosts.allow/deny; 3.5 = firewall",
+      "Block unused kernel modules in /etc/modprobe.d/ - they cannot be loaded even if present",
+      "IPv6 that is enabled but uncontrolled is an attack surface gap",
+      "net.ipv4.conf.all.send_redirects=0 on non-routers - routers only"
+    ],
+    "next_steps": [
+      "Task 157: Privilege escalation prevention",
+      "Task 158: Time synchronisation and NTP security",
+      "Task 160: Long review - hardening in depth"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "medium_review",
+    "prerequisites": ["hardening_155", "netsec_094"],
+    "wsl_compatible": true,
+    "wsl_notes": "Network sysctl checks work in WSL2 though some values may be read-only. Module blocking (/etc/modprobe.d/) works. IPv6 and firewall checks reflect WSL2's virtualized network. The CIS mapping skill transfers directly to real servers."
+  },
+  {
+    "task_id": "hardening_157",
+    "concept_id": "privilege_escalation_prevention",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 157,
+    "title": "Privilege Escalation Prevention",
+    "what": "Systematically close common privilege escalation vectors: audit SUID/SGID binaries against a baseline, check for insecure sudo configurations, review capabilities, inspect PATH and environment security, and validate that known escalation paths are closed.",
+    "why": "Privilege escalation turns a low-privilege foothold into root access. Many escalation paths are the result of configuration choices - an unnecessary SUID binary, a wildcard in a sudo rule, a world-writable script in root's PATH. Closing these proactively is far cheaper than recovering from a root compromise.",
+    "when": "After initial hardening. After installing new software (may introduce SUID binaries). CIS compliance. Penetration test preparation. Regular privilege escalation audits.",
+    "core_principle": "Close Every Escalation Path - An attacker with low-level access will explore every possible escalation. Your job is to find and close those paths before they do.",
+    "career_relevance": {
+      "cloud_security": "Privilege escalation in cloud is IAM policy abuse - same audit mindset applied to cloud permissions.",
+      "security_engineer": "Privilege escalation assessment is a core skill. Finding and closing escalation paths is what separates competent from expert.",
+      "devsecops": "Container privilege escalation (runAsRoot, privileged containers, dangerous capabilities) mirrors this exactly."
+    },
+    "instruction": "Privilege escalation prevention audit:\n\n**SUID/SGID audit:**\n1. Current SUID binaries: `find / -xdev -perm -4000 -type f 2>/dev/null | sort | tee /tmp/suid_current.txt`\n2. Any in unexpected locations?: `cat /tmp/suid_current.txt | grep -vE '^/usr/bin|^/usr/lib|^/bin|^/sbin|^/usr/sbin'`\n\n**sudo audit:**\n3. Dangerous patterns: `sudo grep -rE 'NOPASSWD.*ALL|=.*\\*|NOPASSWD.*(vi|vim|less|more|nano|find|awk|env|bash|sh|python|perl|ruby)' /etc/sudoers /etc/sudoers.d/ 2>/dev/null`\n4. Wildcard commands: `sudo grep -rE '\\*' /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -v '^#'`\n\n**Capabilities:**\n5. Files with capabilities: `getcap -r / 2>/dev/null`\n6. Any unexpected capabilities: compare against a known-good list\n\n**PATH and environment:**\n7. Root's PATH for world-writable entries: `sudo env | grep ^PATH | tr ':' '\\n' | while read d; do [ -w \"$d\" ] && echo \"WRITABLE: $d\"; done 2>/dev/null`\n8. World-writable scripts in cron: `ls -la /etc/cron* 2>/dev/null | grep -E '^-rw.*rw|^-rw.*w$'`\n\n**Cleanup:**\n9. `rm -f /tmp/suid_current.txt`",
+    "command_hint": "find / -xdev -perm -4000 -type f 2>/dev/null | sort && getcap -r / 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Primary privilege escalation configuration",
+        "security_significance": "Dangerous grants here are direct escalation paths",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/cron.d/",
+        "purpose": "Scheduled tasks that may run as root",
+        "security_significance": "World-writable cron scripts that run as root are privilege escalation vectors",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "NOPASSWD on any shell or interpreter in sudoers is instant privilege escalation (GTFOBins)",
+      "A world-writable file in root's cron is a privilege escalation - modify the script, wait for cron to run it",
+      "An unexpected SUID binary in /tmp or /home is almost certainly a planted backdoor",
+      "Capabilities like cap_dac_override let a binary bypass all file permission checks"
+    ],
+    "common_mistakes": [
+      "Only checking SUID binaries in standard locations and missing those planted elsewhere",
+      "Not checking cron scripts for world-writable permissions",
+      "Thinking wildcard NOPASSWD on a command is safe - wildcards allow argument injection",
+      "Forgetting to check capabilities alongside SUID"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 6.1.13/14: Audit SUID/SGID executables",
+      "MITRE ATT&CK TA0004: Privilege Escalation (all techniques)",
+      "GTFOBins: https://gtfobins.github.io - reference for dangerous binaries",
+      "NIST 800-53 AC-6: Least Privilege"
+    ],
+    "verification_command": "find / -xdev -perm -4000 -type f 2>/dev/null | grep -vE '^/usr/bin|^/usr/lib|^/bin|^/sbin|^/usr/sbin' | wc -l",
+    "expected_output": "0 - no SUID binaries outside standard system directories (any non-zero is a finding)",
+    "hints": [
+      "Any SUID binary outside /usr/bin, /usr/lib, /bin, /sbin, /usr/sbin warrants investigation",
+      "GTFOBins lists every binary that can be abused for privilege escalation - check your SUID list against it",
+      "World-writable cron scripts that run as root are root privileges waiting to be taken",
+      "Wildcard sudo rules allow argument injection - they are rarely as restricted as they look"
+    ],
+    "next_steps": [
+      "Task 158: Time synchronisation and NTP security",
+      "Task 159: Short review - Phase 5 second half",
+      "Task 160: Long review - hardening in depth"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "medium_review",
+    "prerequisites": ["hardening_155", "iam_065"],
+    "wsl_compatible": true,
+    "wsl_notes": "Privilege escalation audit works fully in WSL2. The SUID set is smaller than a full server. Cron directories and sudo audit work identically."
+  },
+  {
+    "task_id": "hardening_158",
+    "concept_id": "time_synchronisation",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 158,
+    "title": "Time Synchronisation and NTP Security",
+    "what": "Configure secure time synchronisation with chrony or systemd-timesyncd: ensure accurate system time, configure trusted NTP sources, and understand why accurate time is a security prerequisite.",
+    "why": "Log timestamps are only meaningful if system time is accurate and synchronised. Certificate validation depends on correct time. Kerberos authentication (used in Active Directory environments) fails if time is more than 5 minutes off. Forensic timelines require reliable timestamps. Time is a security dependency most people take for granted.",
+    "when": "Initial system setup. Any time log timestamps seem wrong. Before deploying systems that handle authentication. CIS benchmark compliance. Cloud instance hardening.",
+    "core_principle": "Accurate Time Is a Security Prerequisite - Certificate validation, log correlation, authentication protocols, and forensic investigations all depend on accurate, synchronised time. Insecure or absent time sync is a silent security failure.",
+    "career_relevance": {
+      "cloud_security": "Cloud instances use AWS/Azure/GCP time services. Verifying time sync is a standard cloud baseline check.",
+      "security_engineer": "Log correlation during incident response requires accurate timestamps across all systems.",
+      "devsecops": "Time sync is configured in hardening automation. Certificate issuance and TLS validation depend on it."
+    },
+    "instruction": "Configure and verify time synchronisation:\n1. Check current time sync status: `timedatectl 2>/dev/null | head -10`\n2. Check NTP synchronisation: `timedatectl show 2>/dev/null | grep -iE 'ntpsync|synced'`\n3. Check which NTP service is active: `systemctl is-active systemd-timesyncd chrony ntpd 2>/dev/null`\n4. View time sources (chrony): `chronyc tracking 2>/dev/null || timedatectl timesync-status 2>/dev/null`\n5. View NTP servers configured (systemd-timesyncd): `grep -vE '^#|^$' /etc/systemd/timesyncd.conf 2>/dev/null`\n6. View NTP servers configured (chrony): `grep -vE '^#|^$' /etc/chrony/chrony.conf 2>/dev/null | head -10`\n7. Ensure NTP is enabled: `sudo timedatectl set-ntp true 2>/dev/null && timedatectl | grep NTP`\n8. Understand why NTP security matters: an attacker who controls your NTP server can shift your time, invalidating certificates, bypassing time-based account lockouts, and corrupting forensic timelines",
+    "command_hint": "timedatectl 2>/dev/null && systemctl is-active systemd-timesyncd chrony 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/systemd/timesyncd.conf",
+        "purpose": "systemd-timesyncd NTP server configuration",
+        "security_significance": "NTP servers listed here must be trusted - a malicious NTP server manipulates your system clock",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/chrony/chrony.conf",
+        "purpose": "chrony NTP client/server configuration (more feature-rich than timesyncd)",
+        "security_significance": "Server and pool directives define NTP sources - verify they are trusted",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Wrong system time breaks TLS certificate validation (cert appears expired or not yet valid)",
+      "Kerberos authentication requires time within 5 minutes of the domain controller",
+      "A manipulated clock can make logs appear to show no activity during an attack window",
+      "NTP amplification attacks use misconfigured NTP servers as DDoS amplifiers - restrict to client-only if not a server"
+    ],
+    "common_mistakes": [
+      "Assuming time sync is configured just because the time looks correct (it may have drifted)",
+      "Using unauthenticated NTP servers over the internet without verification",
+      "Not configuring NTP at all and accepting hardware clock drift",
+      "Configuring a public NTP pool but no fallback if it is unreachable"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 2.1.2: Ensure chrony is configured",
+      "PCI-DSS 10.6.1: Use time-synchronization technology",
+      "NIST 800-53 AU-8: Time Stamps",
+      "RFC 8633: Network Time Protocol Best Current Practices"
+    ],
+    "verification_command": "timedatectl 2>/dev/null | grep -E 'NTP|synchronized|System clock'",
+    "expected_output": "NTP service active and system clock synchronised",
+    "hints": [
+      "timedatectl is the modern interface; it covers both status and configuration",
+      "NTP synchronized: yes is the key line to confirm time sync is working",
+      "Use chrony over ntpd for new deployments - it is more accurate and handles network interruptions better",
+      "Accurate time is a security dependency - it is easy to verify and easy to fix"
+    ],
+    "next_steps": [
+      "Task 159: Short review - Phase 5 second half consolidation",
+      "Task 160: Long review - hardening in depth",
+      "Task 169: Phase 5 capstone"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 11,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_152"],
+    "wsl_compatible": true,
+    "wsl_notes": "timedatectl works in WSL2 but time sync may be managed by Windows/Hyper-V rather than the Linux NTP service. Check timedatectl - if it shows time is correct and synced, Windows is managing it (fine). The concepts and configuration commands transfer directly to real Linux servers."
+  },
+  {
+    "task_id": "hardening_159",
+    "concept_id": "cis_benchmarks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 159,
+    "title": "Short Review: Phase 5 Second Half Consolidation",
+    "what": "A focused review of Phase 5's second group of topics - SELinux vs AppArmor, compliance frameworks, log management, boot security, network hardening, privilege escalation prevention, and time sync - before the long review and capstone.",
+    "why": "Right before the long review, a brisk pass confirms all Phase 5 concepts are accessible. Each concept here feeds directly into the long review and capstone assessments.",
+    "when": "Immediately before the Phase 5 long review. Pre-interview hardening refresher. Any remaining gap found here is a task to re-read now.",
+    "core_principle": "Confirm Before You Integrate - A quick pass over all concepts confirms they are all present before the integrative assessment demands them.",
+    "career_relevance": {
+      "cloud_security": "Cloud security interviews test hardening breadth across exactly these topics.",
+      "security_engineer": "Comprehensive hardening recall is expected at interview and on day one.",
+      "devsecops": "Hardening knowledge depth directly improves the quality of automation and infrastructure code."
+    },
+    "instruction": "Rapid review - answer from memory, then verify:\n\n1. Q: AppArmor enforce vs complain mode - which is production? (enforce - complain logs but does not protect)\n   Verify: `sudo aa-status 2>/dev/null | grep 'enforce mode' | head -1`\n2. Q: SELinux is default on which distro family? (RHEL/CentOS/Fedora) AppArmor on which? (Ubuntu/Debian)\n3. Q: Which compliance framework applies to payment card data? (PCI-DSS) To SaaS providers? (SOC 2)\n4. Q: Minimum log retention for PCI-DSS? (1 year, 90 days immediately available)\n   Verify: `cat /etc/logrotate.conf | grep -E '^rotate' | head -1`\n5. Q: Why is GRUB password protection needed? (prevents single-user mode root access via console)\n6. Q: What does sysctl 'install dccp /bin/true' in modprobe.d do? (prevents the dccp kernel module from loading)\n   Verify: `cat /etc/modprobe.d/cis-network.conf 2>/dev/null | head -2 || echo 'recall the purpose'`\n7. Q: Name three privilege escalation vectors. (unexpected SUID, NOPASSWD on shell in sudoers, world-writable cron script running as root)\n8. Q: Why does accurate time matter for security? (TLS cert validation, Kerberos auth, log correlation, forensics)\n   Verify: `timedatectl 2>/dev/null | grep NTP`\n\nSelf-score: 8 questions; under 6 confident - revisit before the long review.",
+    "command_hint": "sudo aa-status 2>/dev/null | grep 'enforce mode' | head -1 && timedatectl 2>/dev/null | grep NTP",
+    "filesystem_paths": [
+      {
+        "path": "/etc/apparmor.d/",
+        "purpose": "AppArmor profile directory - enforcement status checkpoint",
+        "security_significance": "Profiles here in enforce mode provide real MAC protection",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/modprobe.d/",
+        "purpose": "Module loading rules including protocol blocklist",
+        "security_significance": "cis-network.conf here blocks unused kernel network protocols",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "AppArmor complain mode = zero MAC protection regardless of what aa-status shows",
+      "setenforce 0 (SELinux Permissive) is an attacker technique as well as an admin mistake",
+      "Log retention below incident detection time means evidence is gone before investigation begins",
+      "Time sync failure silently breaks TLS certificate validation"
+    ],
+    "common_mistakes": [
+      "Confident-sounding but wrong - verify the answers",
+      "Not being honest about the self-score",
+      "Rushing past this and then being caught out in the long review"
+    ],
+    "industry_standards": [
+      "CIS Benchmark - all sections covered in Phase 5",
+      "PCI-DSS, ISO 27001, SOC 2, NIST 800-53 - the compliance framework landscape"
+    ],
+    "verification_command": "sudo aa-status 2>/dev/null | grep -c 'enforce' || echo 'check aa-status'",
+    "expected_output": "Count of AppArmor enforce-mode references (should be > 0 on Ubuntu with AppArmor active)",
+    "hints": [
+      "Honest self-score under 6/8 = targeted review of specific tasks before the long review",
+      "Privilege escalation vectors (question 7) come up in every security interview",
+      "PCI-DSS (payments), SOC 2 (SaaS/services), ISO 27001 (certification), NIST 800-53 (federal/detailed) - know the mapping",
+      "AppArmor enforce = real protection; complain = development/testing only"
+    ],
+    "next_steps": [
+      "Task 160: Long review - hardening in depth",
+      "Task 169: Phase 5 capstone",
+      "Revisit any task flagged weak by your self-score"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["hardening_151", "hardening_152", "hardening_153", "hardening_154", "hardening_155", "hardening_156", "hardening_157", "hardening_158"],
+    "wsl_compatible": true,
+    "wsl_notes": "All recall checks work in WSL2. Some verification commands will show different results than a full server - focus on the concept recall."
+  },
+  {
+    "task_id": "hardening_160",
+    "concept_id": "cis_benchmarks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 160,
+    "title": "Long Review: Hardening in Depth",
+    "what": "A comprehensive, well-spaced review of the entire Phase 5 hardening toolkit - CIS benchmarks, kernel hardening, service minimisation, filesystem, accounts, SSH, auditd, MAC, compliance frameworks, logging, boot security, network, privilege escalation, and time sync - synthesised into one complete hardening-in-depth assessment.",
+    "why": "This is the long-interval synthesis of system hardening: the controls were learned across tasks 141-159, reviewed in pieces, and must now combine into a single coherent hardening picture. Being able to assess a system's complete hardening posture - holistically and well-spaced from initial learning - is exactly the capability a hardening engagement or interview demands.",
+    "when": "Comprehensive hardening assessments. Pre-deployment security sign-off. Senior-level interview practicals. Quarterly hardening reviews. Producing a system hardening report.",
+    "core_principle": "Hardening Is a Posture, Not a Checklist - The goal is not to tick boxes; it is to establish a defensible, documented, continuously-monitored security baseline. The assessment determines the posture; the report communicates it.",
+    "career_relevance": {
+      "cloud_security": "Cloud hardening assessments are exactly this, at cloud scale. The controls are the same; the tooling is different.",
+      "security_engineer": "A comprehensive hardening assessment is a defining security-engineering deliverable. Doing it well, holistically, is the job.",
+      "devsecops": "Golden image validation is this review automated. Understanding what to check is prerequisite to automating it."
+    },
+    "instruction": "Produce a complete hardening-in-depth assessment:\n\n**LAYER 1 — OS and kernel:**\n1. `sysctl kernel.randomize_va_space kernel.dmesg_restrict kernel.kptr_restrict fs.suid_dumpable 2>/dev/null`\n2. `uname -r && cat /etc/os-release | grep PRETTY`\n\n**LAYER 2 — Services:**\n3. `systemctl list-units --type=service --state=running 2>/dev/null | wc -l`\n4. `systemctl is-active avahi-daemon cups rpcbind 2>/dev/null | sort | uniq -c`\n\n**LAYER 3 — Filesystem:**\n5. `stat -c '%a %n' /etc/passwd /etc/shadow /etc/sudoers 2>/dev/null`\n6. `find / -xdev -perm -4000 -type f 2>/dev/null | wc -l`\n\n**LAYER 4 — User accounts:**\n7. `awk -F: '$3==0{print $1}' /etc/passwd`\n8. `sudo awk -F: '$2==\"\"{print $1}' /etc/shadow 2>/dev/null | wc -l`\n9. `grep ENCRYPT_METHOD /etc/login.defs`\n\n**LAYER 5 — SSH:**\n10. `sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|passwordauth|maxauthtries'`\n\n**LAYER 6 — Privilege escalation:**\n11. `sudo grep -rE 'NOPASSWD.*ALL' /etc/sudoers /etc/sudoers.d/ 2>/dev/null | wc -l`\n12. `getcap -r / 2>/dev/null | wc -l`\n\n**LAYER 7 — Audit and logging:**\n13. `sudo auditctl -l 2>/dev/null | wc -l`\n14. `systemctl is-active rsyslog auditd 2>/dev/null`\n\n**LAYER 8 — MAC:**\n15. `sudo aa-status 2>/dev/null | grep -E 'profiles are loaded|enforce mode' | head -2`\n\n**LAYER 9 — Network:**\n16. `ss -tln | grep -cE '0.0.0.0|\\[::\\]'`\n17. `sysctl net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null`\n\n**LAYER 10 — Time and maintenance:**\n18. `timedatectl 2>/dev/null | grep NTP`\n\n**OVERALL:**\n19. `sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'`\n\n**SYNTHESISE — write a complete hardening posture report (8-10 sentences):**\n- Lynis index and what it tells you\n- Which layers are well-hardened\n- Which layer is the weakest and specifically why\n- One concrete attack scenario and which layers would stop it (and which would not)\n- Top 5 remediations in priority order\n- An overall risk rating with justification",
+    "command_hint": "sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index' && sysctl kernel.randomize_va_space 2>/dev/null && awk -F: '$3==0{print $1}' /etc/passwd",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/lynis-report.dat",
+        "purpose": "Machine-readable Lynis output - the comprehensive automated hardening check",
+        "security_significance": "The definitive automated assessment baseline for the entire hardening review",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Account layer - the most exploited entry point",
+        "security_significance": "Empty passwords or weak hashing here undermine every other hardening layer",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A single empty password (layer 4 failure) renders every other hardening layer largely irrelevant",
+      "AppArmor in complain mode (layer 8) provides zero protection despite appearing active",
+      "NOPASSWD: ALL in sudoers (layer 6) is an instant privilege escalation regardless of other controls",
+      "auditd with no rules (layer 7) means privileged activity is not recorded - a forensic blind spot",
+      "The Lynis index synthesises all layers - below 65 means systemic hardening gaps"
+    ],
+    "common_mistakes": [
+      "Collecting all the data but not writing the hardening report",
+      "Not tracing a concrete attack scenario through the layers",
+      "Rating sections individually without synthesising the overall posture",
+      "Not prioritising the remediation list"
+    ],
+    "industry_standards": [
+      "CIS Benchmark - every layer in this assessment maps to a CIS section",
+      "NIST 800-53 - the federal standard all these controls satisfy",
+      "Lynis hardening index - the industry-standard automated baseline score"
+    ],
+    "verification_command": "sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index' || echo 'run lynis for the score'",
+    "expected_output": "Lynis hardening index (target >70; strong >80)",
+    "hints": [
+      "Ten layers - work through each systematically before writing",
+      "One empty password or extra UID 0 is a critical finding regardless of all other layers",
+      "The attack scenario trace proves the assessment is real - trace an attacker through the layers",
+      "The hardening report is the deliverable - save it as a portfolio piece"
+    ],
+    "next_steps": [
+      "Task 161: Short review - Phase 5 final consolidation",
+      "Task 169: Phase 5 capstone - final hardening assessment",
+      "Phase 6 begins after the capstone"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 26,
+    "exposure_type": "long_review",
+    "prerequisites": ["hardening_148", "hardening_155", "hardening_156", "hardening_157", "hardening_158", "hardening_159"],
+    "wsl_compatible": true,
+    "wsl_notes": "All layers can be assessed in WSL2 with the expected limitations (no GRUB, no dm-crypt, auditd may be absent). Note absent controls as gaps in the posture assessment rather than ignoring them. The synthesis skill and the hardening report format transfer directly to production systems."
+  }
+]

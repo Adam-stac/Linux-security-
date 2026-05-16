@@ -1,0 +1,18 @@
+# Runtime state — never commit a user's progress
+data/state/*.json
+generated_tasks/*.md
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Backups created during tasks
+*.backup

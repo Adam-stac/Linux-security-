@@ -1,0 +1,641 @@
+[
+  {
+    "task_id": "hardening_161",
+    "concept_id": "cis_benchmarks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 161,
+    "title": "Short Review: Phase 5 Final Consolidation",
+    "what": "A complete rapid-fire review of all Phase 5 concepts immediately before the capstone - confirming every control is accessible and every compliance mapping is clear.",
+    "why": "The capstone demands fluent integration of all 29 Phase 5 tasks. This final review surfaces any remaining gap while there is still time to address it. It also warms up the integrated thinking the capstone requires.",
+    "when": "Immediately before the Phase 5 capstone. Final pre-interview hardening check.",
+    "core_principle": "Final Readiness Check - One last complete pass confirms everything is in place. The capstone tests integration; this confirms the building blocks.",
+    "career_relevance": {
+      "cloud_security": "Comprehensive hardening knowledge is a day-one expectation in cloud security roles.",
+      "security_engineer": "Hardening fluency is tested early and often. This recall check validates that fluency.",
+      "devsecops": "Writing correct hardening automation requires confident recall of what each control does."
+    },
+    "instruction": "Final rapid-fire review - answer then verify (strict honesty required):\n\n1. Q: CIS Level 1 vs Level 2 definition? (L1=high value/low impact; L2=defence-in-depth/possible impact)\n2. Q: Most impactful single sysctl parameter? (kernel.randomize_va_space=2 - full ASLR) Verify: `sysctl kernel.randomize_va_space`\n3. Q: Command to disable AND stop a service? (systemctl disable --now servicename)\n4. Q: Correct permissions for /etc/passwd, /etc/shadow, /etc/sudoers? (644, 640, 440/000) Verify: `stat -c '%a %n' /etc/passwd /etc/shadow /etc/sudoers 2>/dev/null`\n5. Q: Three user account critical findings? (empty password, UID 0 duplicate, system account with login shell)\n6. Q: Three CIS-required SSH settings? (PermitRootLogin no, PasswordAuthentication no, MaxAuthTries 3)\n   Verify: `sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|passwordauth|maxauthtries'`\n7. Q: auditd key for watching /etc/sudoers? (-k scope) Verify: `sudo auditctl -l 2>/dev/null | grep sudoers | head -1`\n8. Q: AppArmor enforce mode vs complain mode? (enforce=blocks+logs=production; complain=logs only=development)\n9. Q: PCI-DSS, SOC 2, ISO 27001, NIST 800-53 - one sentence each?\n10. Q: Three privilege escalation vectors? (SUID in unexpected location; NOPASSWD on shell/interpreter in sudo; world-writable cron script running as root)\n11. Q: Why does accurate time sync matter? (TLS cert validation, Kerberos auth, log correlation, forensics)\n12. Q: Lynis hardening index - what score is the target? (>70 good, >80 strong)\n    Verify: `sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index' || echo 'recall the target'`\n\nSelf-score: 12 questions; under 10 confident - revisit before the capstone.",
+    "command_hint": "sysctl kernel.randomize_va_space && stat -c '%a %n' /etc/passwd /etc/shadow && awk -F: '$3==0{print $1}' /etc/passwd",
+    "filesystem_paths": [
+      {
+        "path": "/proc/sys/kernel/randomize_va_space",
+        "purpose": "ASLR setting - the most impactful kernel security parameter",
+        "security_significance": "Must be 2 on any production hardened system",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "ASLR=2 - every hardened system; ASLR=0 - every exploit works more reliably",
+      "Empty passwords and UID 0 duplicates are always critical findings that trump everything else",
+      "AppArmor complain is NOT production protection - a common misunderstanding that leaves systems unprotected"
+    ],
+    "common_mistakes": [
+      "Treating this as a formality - it exists to find real gaps",
+      "Self-scoring too generously - be strict",
+      "Under 10/12 and continuing anyway - take 30 minutes to review the weak tasks"
+    ],
+    "industry_standards": [
+      "CIS Benchmark - the reference for all Phase 5 controls",
+      "PCI-DSS, SOC 2, ISO 27001, NIST 800-53 - the compliance framework landscape"
+    ],
+    "verification_command": "sysctl kernel.randomize_va_space && stat -c '%a' /etc/shadow",
+    "expected_output": "kernel.randomize_va_space = 2 and shadow 640 or stricter",
+    "hints": [
+      "Under 10/12 confident = review the specific tasks before proceeding to the capstone",
+      "Questions 5 and 10 (critical findings and escalation vectors) come up in every interview",
+      "The compliance framework mapping (question 9) is expected knowledge for any security role",
+      "At 10+/12 confident: you are ready for the Phase 5 capstone"
+    ],
+    "next_steps": [
+      "Task 162: Patch management and vulnerability lifecycle",
+      "Task 163: Hardening automation concepts",
+      "Task 169: Phase 5 capstone"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 12,
+    "exposure_type": "short_review",
+    "prerequisites": ["hardening_150", "hardening_155", "hardening_159", "hardening_160"],
+    "wsl_compatible": true,
+    "wsl_notes": "All recall checks work in WSL2. The knowledge is what matters - it transfers to any environment."
+  },
+  {
+    "task_id": "hardening_162",
+    "concept_id": "patch_management",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 162,
+    "title": "Patch Management and Vulnerability Lifecycle",
+    "what": "Implement a systematic patch management process: check for security updates, prioritise by CVE severity, apply updates safely, and understand the vulnerability disclosure-to-patch timeline. Configure unattended security updates.",
+    "why": "Unpatched vulnerabilities are the most consistently exploited attack vector. Patch management is where vulnerability knowledge meets operational action. A system that is never patched is a system that accumulates exploitable vulnerabilities with every CVE announcement.",
+    "when": "Initial system setup. Weekly/monthly maintenance windows. After high-severity CVE announcements. CIS compliance. Before exposing any system to a network. After a Lynis audit flags outdated packages.",
+    "core_principle": "Patch Continuously or Accept Known Risk - Every unpatched vulnerability is a known, documented risk. The choice not to patch is a choice to accept exploitation risk.",
+    "career_relevance": {
+      "cloud_security": "Cloud workload vulnerability management (Inspector, Defender for Cloud, Security Command Center) is operationalised patch management. This is its foundation.",
+      "security_engineer": "Vulnerability lifecycle management - from CVE disclosure to patch verification - is core security engineering work.",
+      "devsecops": "Automated patching pipelines and base image rebuilds on vulnerability detection are standard DevSecOps practices."
+    },
+    "instruction": "Practice systematic patch management:\n1. Check for available updates: `sudo apt update && apt list --upgradable 2>/dev/null | head -10`\n2. Check specifically for security updates: `sudo apt-get -s upgrade 2>/dev/null | grep -i 'Inst' | grep -i 'security' | head -10`\n3. Apply only security updates: `sudo apt-get -y --only-upgrade dist-upgrade -t $(lsb_release -cs)-security 2>/dev/null || sudo apt-get -y install --only-upgrade $(apt list --upgradable 2>/dev/null | grep security | cut -d/ -f1 | tr '\\n' ' ') 2>/dev/null || echo 'apply with: apt upgrade'`\n4. Configure unattended security updates: `sudo apt install -y unattended-upgrades 2>/dev/null && sudo dpkg-reconfigure -plow unattended-upgrades 2>/dev/null`\n5. View unattended-upgrades config: `cat /etc/apt/apt.conf.d/50unattended-upgrades 2>/dev/null | grep -vE '^//' | head -20`\n6. Check update history: `grep ' install\\| upgrade' /var/log/dpkg.log 2>/dev/null | tail -10`\n7. Understand CVE severity: CVSS 9.0-10.0 = Critical (patch within 24h), 7.0-8.9 = High (patch within 1 week), 4.0-6.9 = Medium (patch within 1 month)\n8. Find the kernel version and check if it has known issues: `uname -r` then consider checking https://ubuntu.com/security/notices",
+    "command_hint": "sudo apt update 2>/dev/null && apt list --upgradable 2>/dev/null | wc -l",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/dpkg.log",
+        "purpose": "Package installation and upgrade history",
+        "security_significance": "Forensic record of what was installed and when - useful for incident investigation",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/apt/apt.conf.d/50unattended-upgrades",
+        "purpose": "Automatic security update configuration",
+        "security_significance": "Defines which updates are applied automatically - security updates should always be included",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Critical CVEs (CVSS 9+) have exploits available within hours of disclosure - patch same-day",
+      "Kernel vulnerabilities are particularly severe - they can grant root to any local user",
+      "Unattended security updates catch the routine patches; critical ones need immediate manual action",
+      "Package signatures must be verified - apt does this by default; do not disable it"
+    ],
+    "common_mistakes": [
+      "Only running full upgrades (includes everything) when security-only updates are needed",
+      "Ignoring security update notifications because 'nothing happened yet'",
+      "Not rebooting after kernel updates - the old vulnerable kernel is still running",
+      "Disabling unattended-upgrades on production servers because of reboot concerns"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 1.8: Ensure updates patches and additional security software are installed",
+      "NIST 800-40: Guide to Enterprise Patch Management Planning",
+      "PCI-DSS 6.3.3: All system components are protected from known vulnerabilities by installing patches",
+      "CVSS scoring: FIRST.org - severity classification standard"
+    ],
+    "verification_command": "apt list --upgradable 2>/dev/null | wc -l",
+    "expected_output": "Count of available updates (0 = fully patched; any non-zero number represents open risk)",
+    "hints": [
+      "Security updates first, always. Full upgrades after testing.",
+      "Critical CVE = patch today. High = patch this week. Documented exceptions for the rest.",
+      "Configure unattended-upgrades for security updates only - reduces risk with minimal disruption",
+      "After kernel updates: verify uname -r shows the new kernel and schedule a maintenance reboot"
+    ],
+    "next_steps": [
+      "Task 163: Hardening automation concepts",
+      "Task 164: Immutable infrastructure and golden images",
+      "Task 169: Phase 5 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_141", "foundation_022"],
+    "wsl_compatible": true,
+    "wsl_notes": "Package management and unattended-upgrades work fully in WSL2 Ubuntu. Kernel update awareness is different in WSL (the kernel is shared and updated separately by Windows). The patch management process and CVE lifecycle concepts transfer directly."
+  },
+  {
+    "task_id": "hardening_163",
+    "concept_id": "hardening_automation",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 163,
+    "title": "Hardening Automation Concepts",
+    "what": "Understand how manual hardening tasks are automated at scale: configuration management tools (Ansible, Puppet, Chef), CIS benchmark automation (Ansible hardening roles, OpenSCAP), and the principle of infrastructure as code applied to security baselines.",
+    "why": "Manual hardening does not scale. One hundred servers need one hundred sets of manual changes, with one hundred opportunities for mistakes. Automation applies hardening consistently, enforces configuration drift detection, and integrates security into the deployment pipeline.",
+    "when": "Managing more than a handful of servers. Building a cloud infrastructure. Establishing a security baseline that must be maintained. Working in a DevSecOps environment. Preparing for compliance assessments.",
+    "core_principle": "Code Your Security Baseline - A security baseline written as code is repeatable, reviewable, version-controlled, and testable. A hardening runbook is none of those things.",
+    "career_relevance": {
+      "cloud_security": "Cloud security baselines are Terraform/CloudFormation configurations. The principle is identical.",
+      "security_engineer": "Security automation is increasingly expected. Understanding the tools and the principle is baseline competence.",
+      "devsecops": "Configuration management and CIS compliance automation are core DevSecOps responsibilities - this is the work."
+    },
+    "instruction": "Explore hardening automation concepts:\n1. Check available automation tooling: `which ansible ansible-playbook openscap oscap 2>/dev/null`\n2. Understand Ansible for hardening: Ansible playbooks are YAML files that apply tasks to remote hosts\n   - DevSec OS hardening role: https://github.com/dev-sec/ansible-collection-hardening\n   - A role applies CIS-aligned configurations idempotently (running it twice has the same result as once)\n3. Understand OpenSCAP: open-source SCAP (Security Content Automation Protocol) scanner\n   - It applies XCCDF profiles against a system and reports compliance vs a benchmark\n   - Profiles exist for CIS Benchmarks, STIG, and others\n4. Check if OpenSCAP is available: `which oscap 2>/dev/null || echo 'install with: apt install libopenscap8 ssg-debian ssg-base'`\n5. Understand the principle: `echo 'Manual hardening = one-time, error-prone. Automation = repeatable, auditable, version-controlled'`\n6. Understand idempotency: running the automation again should produce no changes if the system is already correctly configured\n7. Understand configuration drift: systems change over time (admins make manual changes). Automation re-running detects and corrects drift.\n8. Practical exercise - simulate an Ansible task in shell: `cat <<'EOF'\n# This would be an Ansible task:\n# - name: Set kernel.randomize_va_space\n#   sysctl:\n#     name: kernel.randomize_va_space\n#     value: 2\n#     state: present\n# The equivalent shell command:\nsudo sysctl -w kernel.randomize_va_space=2 && echo 'kernel.randomize_va_space=2' | sudo tee /etc/sysctl.d/99-aslr.conf\nEOF`",
+    "command_hint": "which ansible openscap oscap 2>/dev/null && echo 'Automation tools present' || echo 'Install with: apt install ansible libopenscap8'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ansible/",
+        "purpose": "Ansible configuration and inventory (if installed)",
+        "security_significance": "Ansible can make system-wide changes - protect its configuration and credentials",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Configuration drift means a hardened system slowly becomes less hardened over time without continuous enforcement",
+      "Automation tools need privileged access - their credentials are high-value targets",
+      "Idempotent automation that runs continuously prevents configuration drift",
+      "Automated compliance scanning provides continuous visibility into hardening posture"
+    ],
+    "common_mistakes": [
+      "Hardening a system manually and never automating - drift makes it less secure over months",
+      "Not understanding idempotency - running automation should converge to the desired state, not fail on re-run",
+      "Giving automation tools unnecessarily broad privileges",
+      "Treating automation as a one-time run rather than continuous enforcement"
+    ],
+    "industry_standards": [
+      "CIS Hardened Images: pre-built cloud images that are CIS-compliant from launch",
+      "OpenSCAP/SCAP: the open standard for automated compliance checking",
+      "NIST 800-53 CM-6: Configuration Settings (automation implements this at scale)",
+      "Infrastructure as Code security: NIST guidelines for IaC security"
+    ],
+    "verification_command": "which ansible 2>/dev/null && echo 'Ansible available' || echo 'Ansible not installed - conceptual review complete'",
+    "expected_output": "Ansible available (if installed) or conceptual review complete (if not)",
+    "hints": [
+      "DevSec hardening roles are production-quality Ansible that applies CIS controls",
+      "OpenSCAP provides automated compliance scoring against CIS/STIG benchmarks",
+      "Idempotency is key: re-running automation should produce no changes on a compliant system",
+      "Configuration drift is the enemy of hardening - continuous enforcement is the defence"
+    ],
+    "next_steps": [
+      "Task 164: Immutable infrastructure and golden images",
+      "Task 165: Medium review - hardening operations",
+      "Task 169: Phase 5 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["hardening_148", "hardening_162"],
+    "wsl_compatible": true,
+    "wsl_notes": "Ansible can be installed and run in WSL2 (apt install ansible). OpenSCAP tools are available. The automation concepts are the key learning outcome and transfer directly to any environment."
+  },
+  {
+    "task_id": "hardening_164",
+    "concept_id": "hardening_automation",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 164,
+    "title": "Immutable Infrastructure and Golden Images",
+    "what": "Understand immutable infrastructure: building hardened golden images, deploying new instances from those images rather than modifying running systems, and treating infrastructure as disposable. Apply this to Linux system hardening.",
+    "why": "Traditional hardening fights an uphill battle against configuration drift. Immutable infrastructure solves this by design: you never modify a running system - you replace it with a freshly-built, known-good image. This is the DevSecOps answer to the 'patched once, drifted since' problem.",
+    "when": "Cloud infrastructure design. Container security. Any environment that can treat servers as replaceable. Building a mature DevSecOps security practice.",
+    "core_principle": "Build Once, Deploy Many, Replace Not Patch - A golden image bakes in the hardening at build time. Every instance is a fresh start from a known-good baseline. Drift is impossible when systems are replaced rather than modified.",
+    "career_relevance": {
+      "cloud_security": "Cloud security is immutable infrastructure. AMIs, container images, and instance templates are golden images. This model is how cloud workloads are secured.",
+      "security_engineer": "Understanding immutable infrastructure is expected at senior level. It changes how you think about patching, hardening, and incident response.",
+      "devsecops": "Building hardened golden images in CI/CD pipelines is a core DevSecOps activity. This is literally the job."
+    },
+    "instruction": "Understand immutable infrastructure principles:\n1. Understand the golden image concept: a base OS image with all hardening applied, no unnecessary packages, correct configuration - used as the starting point for every deployment\n2. Steps to build a golden image:\n   a. Start from minimal OS image\n   b. Apply all hardening (CIS Level 1+)\n   c. Install only required packages\n   d. Remove unnecessary tools (compilers, debuggers on production servers)\n   e. Run compliance scan (Lynis, OpenSCAP) and verify score\n   f. Take snapshot/bake as image\n   g. Use for all new deployments\n3. The immutable principle: once deployed, a server is NEVER modified - it is replaced with a new image\n4. Patching becomes image rebuilding: `# Vulnerability discovered -> rebuild golden image with patch -> roll out new instances -> terminate old instances`\n5. Check what would be in a minimal image: `dpkg -l | wc -l` (current package count) vs `apt list --installed 2>/dev/null | grep -v 'automatic\\|manual' | wc -l`\n6. Identify packages to remove for a minimal production image: `dpkg -l | grep -iE 'gcc|python3-dev|perl|ruby|make|build-essential' | head -10`\n7. Understand why this matters for incident response: a compromised immutable instance is terminated and replaced - forensics on a snapshot, not a live investigation on a drifted system",
+    "command_hint": "dpkg -l | wc -l && dpkg -l | grep -iE 'gcc|make|build-essential' | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/var/lib/dpkg/",
+        "purpose": "Package database - source for auditing installed packages",
+        "security_significance": "Compiler and development tools on production = unnecessary attack surface to remove from golden image",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Compilers and development tools on production servers enable in-memory malware compilation",
+      "An immutable system that is replaced on compromise removes the attacker's foothold completely",
+      "Drift in mutable systems accumulates security debt; immutable systems restart with a clean baseline",
+      "Golden images must be rebuilt regularly (not just when deploying) to incorporate ongoing patches"
+    ],
+    "common_mistakes": [
+      "Building a golden image once and never updating it - it accumulates vulnerabilities",
+      "Calling infrastructure 'immutable' but making manual changes in production",
+      "Not including the compliance scan in the image build pipeline",
+      "Keeping compilers and debuggers 'just in case' on production images"
+    ],
+    "industry_standards": [
+      "CIS Hardened Images: AWS/Azure/GCP marketplace offerings",
+      "NIST 800-190: Application Container Security Guide",
+      "DevSecOps: security integrated into CI/CD pipelines",
+      "12-factor app methodology: infrastructure as disposable"
+    ],
+    "verification_command": "dpkg -l | grep -cE '^ii\\s+(gcc|make|build-essential)'",
+    "expected_output": "Count of compiler/build tools installed (production servers should have 0)",
+    "hints": [
+      "Golden image pipeline: start minimal -> harden -> scan -> bake -> deploy -> replace (not patch)",
+      "Compilers on production are unnecessary attack surface - remove them",
+      "Immutable does not mean invulnerable - the golden image must be kept patched and rebuilt regularly",
+      "Incident response on immutable infrastructure: terminate and replace, forensics on the snapshot"
+    ],
+    "next_steps": [
+      "Task 165: Medium review - hardening operations",
+      "Task 166: Short review - compliance and automation",
+      "Task 169: Phase 5 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["hardening_163"],
+    "wsl_compatible": true,
+    "wsl_notes": "The concepts and package auditing work fully in WSL2. Building actual cloud images requires cloud tooling (Packer, EC2 Image Builder, etc.) - focus on the principles and the package audit here."
+  },
+  {
+    "task_id": "hardening_165",
+    "concept_id": "patch_management",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 165,
+    "title": "Medium Review: Hardening Operations",
+    "what": "Review hardening as an operational discipline - patch management, automation, golden images, compliance scanning, and configuration drift - as an integrated operational security practice.",
+    "why": "Hardening controls without operational discipline decay. This review integrates the operational aspects of Phase 5: the combination of controls, automation, and continuous maintenance is what makes hardening durable rather than a one-time activity.",
+    "when": "Operational security reviews. DevSecOps practice assessments. Pre-deployment hardening pipeline reviews. Any time you need to assess whether hardening is sustainable, not just present.",
+    "core_principle": "Hardening Must Be Sustained - A system hardened once and never maintained is a system that drifts toward vulnerability. Operational discipline keeps hardening effective.",
+    "career_relevance": {
+      "cloud_security": "Cloud security is operational - continuous assessment, automated remediation, golden image maintenance. This is the work.",
+      "security_engineer": "Security operations require both technical depth and operational discipline. Reviewing both together demonstrates maturity.",
+      "devsecops": "The entire Phase 5 operational toolkit maps to DevSecOps pipeline stages - this review validates that understanding."
+    },
+    "instruction": "Integrated hardening operations review:\n\n**Patch posture:**\n1. Outstanding updates: `apt list --upgradable 2>/dev/null | wc -l`\n2. Security updates specifically: `apt-get -s upgrade 2>/dev/null | grep -c security`\n3. Unattended updates configured: `systemctl is-active unattended-upgrades 2>/dev/null`\n\n**Automation readiness:**\n4. Ansible available: `which ansible 2>/dev/null && echo 'yes' || echo 'not installed'`\n5. Lynis score (the automated compliance baseline): `sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'`\n\n**Package minimisation (golden image principle):**\n6. Compiler tools on this system: `dpkg -l | grep -cE '^ii\\s+(gcc|make|build-essential|python3-dev)'`\n7. Package count: `dpkg -l | wc -l`\n\n**Drift detection:**\n8. Recent package changes: `grep ' install\\| upgrade\\| remove' /var/log/dpkg.log 2>/dev/null | tail -5`\n9. Recent /etc changes: `find /etc -mtime -7 -type f 2>/dev/null | wc -l`\n\n**Synthesise (4 sentences):** Is hardening operationally sustained? What is the biggest operational gap (patch lag, no automation, compiler tools present, no drift detection)? What is the top operational improvement?",
+    "command_hint": "apt list --upgradable 2>/dev/null | wc -l && sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/dpkg.log",
+        "purpose": "Package change history - the drift detection record",
+        "security_significance": "Recent changes to packages are potential drift or compromise indicators",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/apt/apt.conf.d/50unattended-upgrades",
+        "purpose": "Automated patch management configuration",
+        "security_significance": "If not configured, security updates require manual application",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Outstanding security updates represent documented, unmitigated vulnerability",
+      "Compiler tools on production servers are operational hardening failures",
+      "No drift detection means configuration changes go unnoticed",
+      "A Lynis score that has decreased since last run means hardening has degraded"
+    ],
+    "common_mistakes": [
+      "Assessing controls at a point in time without assessing whether they are sustained",
+      "Not synthesising the operational posture - a list of facts without a conclusion is not an assessment",
+      "Treating compiler tools as harmless when they are a specific attack surface"
+    ],
+    "industry_standards": [
+      "CIS Controls v8: Implementation Group 1 (IG1) includes patch management and software inventory",
+      "NIST 800-40: Patch management",
+      "DevSecOps maturity model: continuous security in the pipeline"
+    ],
+    "verification_command": "apt list --upgradable 2>/dev/null | wc -l",
+    "expected_output": "Count of outstanding updates - 0 is the target; each update is a documented risk",
+    "hints": [
+      "Operational posture = patch lag + automation coverage + drift detection + package minimisation",
+      "Outstanding security updates are the most immediate operational finding",
+      "Lynis score decrease over time = hardening drift = operational failure",
+      "Synthesis: is hardening operationally sustained, biggest gap, top improvement"
+    ],
+    "next_steps": [
+      "Task 166: Short review - compliance and automation",
+      "Task 167: Medium review - full hardening posture",
+      "Task 169: Phase 5 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "medium_review",
+    "prerequisites": ["hardening_162", "hardening_163", "hardening_164"],
+    "wsl_compatible": true,
+    "wsl_notes": "All operational review commands work in WSL2. The operational discipline and synthesis skill transfer directly."
+  },
+  {
+    "task_id": "hardening_166",
+    "concept_id": "compliance_frameworks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 166,
+    "title": "Short Review: Compliance and Automation",
+    "what": "A focused review connecting compliance frameworks to automation - confirming you can map hardening controls to specific compliance requirements and understand how automation implements them at scale.",
+    "why": "Compliance and automation are the professional context that makes hardening knowledge valuable in a real organisation. This review confirms the mapping skill that turns technical knowledge into professional output.",
+    "when": "Pre-interview compliance and DevSecOps review. Before any compliance engagement. Before designing a hardening automation pipeline.",
+    "core_principle": "Know Why and How - Knowing what a control does is half the skill. Knowing which compliance requirement it satisfies and how to automate it at scale is the full professional skill.",
+    "career_relevance": {
+      "cloud_security": "Cloud security work is compliance-driven and automation-heavy. This mapping is the daily context.",
+      "security_engineer": "Mapping controls to compliance requirements is how you communicate with auditors and management.",
+      "devsecops": "Compliance as code requires both the compliance knowledge and the automation knowledge together."
+    },
+    "instruction": "Compliance-to-automation mapping review:\n\n1. Q: Which compliance framework applies to an e-commerce site processing card payments? (PCI-DSS)\n   Q: Which specific PCI requirement maps to log retention? (PCI-DSS 10.7: retain audit trail for at least 1 year)\n2. Q: What Lynis hardening index score is required to pass CIS Level 1? (no exact score, but >70 indicates good L1 coverage - L1 compliance requires each specific check to pass)\n3. Q: What is OpenSCAP and what does it do? (automated compliance scanner using SCAP/XCCDF profiles to check against CIS/STIG benchmarks)\n4. Q: What is configuration drift and why does it matter? (gradual divergence from the hardened baseline through ad-hoc changes; matters because it silently degrades security)\n5. Q: What is idempotent hardening automation? (automation that produces the same result regardless of how many times it runs - fixes drift without causing issues)\n6. Q: What is a golden image and why does immutability help? (pre-hardened base image deployed everywhere; immutability means drift is impossible since systems are replaced not modified)\n7. Verify your memory: `sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index' || echo 'recall target: >70 good, >80 strong'`\n\nSelf-score: 6 questions; under 5 confident - review compliance and automation tasks.",
+    "command_hint": "sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index' || echo 'lynis target: >70'",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/lynis.log",
+        "purpose": "Lynis audit detail - the automated compliance baseline",
+        "security_significance": "Detailed record of every check and its result",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "Compliance is a minimum bar - meeting PCI-DSS does not mean being secure, it means meeting the baseline",
+      "Configuration drift is the gap between compliance attestation and actual current state",
+      "Idempotent automation is the defence against drift - it continuously re-enforces the baseline"
+    ],
+    "common_mistakes": [
+      "Not knowing which framework applies in a given context",
+      "Confusing compliance (meeting requirements) with security (being protected)",
+      "Thinking a one-time Lynis run proves ongoing compliance"
+    ],
+    "industry_standards": [
+      "CIS Benchmark + Lynis: the practical hardening standard and its automated checker",
+      "PCI-DSS, ISO 27001, SOC 2, NIST 800-53: the compliance landscape",
+      "OpenSCAP: the open automated compliance tool"
+    ],
+    "verification_command": "sudo lynis show version 2>/dev/null || echo 'lynis may need: apt install lynis'",
+    "expected_output": "Lynis version (confirming it is available for compliance scanning)",
+    "hints": [
+      "PCI-DSS = payments; SOC 2 = services/SaaS; ISO 27001 = certification; NIST 800-53 = federal/detailed",
+      "Idempotent means: run it once, run it 100 times, same result - drift is re-applied on every run",
+      "Golden images + immutable infrastructure = operational answer to configuration drift at scale"
+    ],
+    "next_steps": [
+      "Task 167: Medium review - full hardening posture",
+      "Task 168: Short review - Phase 5 final check",
+      "Task 169: Phase 5 capstone"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["hardening_152", "hardening_163", "hardening_164"],
+    "wsl_compatible": true,
+    "wsl_notes": "Compliance and automation concepts are fully learnable in WSL. Lynis is available. The mapping knowledge transfers to any environment."
+  },
+  {
+    "task_id": "hardening_167",
+    "concept_id": "cis_benchmarks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 167,
+    "title": "Medium Review: Full Hardening Posture",
+    "what": "A final medium-interval review of the entire Phase 5 posture - all hardening layers plus operational discipline - immediately before the final consolidation and capstone.",
+    "why": "This is the last opportunity to find and address gaps before the Phase 5 capstone. Running the full assessment one more time, well-spaced from the long review, confirms the integrated skill has been retained.",
+    "when": "Final pre-capstone review. Pre-interview hardening assessment practice. Any time you need to confirm overall hardening posture.",
+    "core_principle": "One More Pass - A final check before the capstone finds the last gaps. The capstone is not the place to discover something was missed.",
+    "career_relevance": {
+      "cloud_security": "Pre-deployment security reviews mirror this exactly - a final check before going live.",
+      "security_engineer": "Pre-sign-off hardening reviews are a recurring deliverable. This is the practice.",
+      "devsecops": "Pipeline gate checks before production deployment are the automated version of this review."
+    },
+    "instruction": "Final pre-capstone hardening posture check:\n\n**Quick scoring (run all, record results):**\n1. Lynis index: `sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'`\n2. ASLR: `sysctl kernel.randomize_va_space`\n3. Shadow permissions: `stat -c '%a' /etc/shadow`\n4. Extra UID 0: `awk -F: '$3==0{print $1}' /etc/passwd | wc -l` (expect: 1)\n5. Empty passwords: `sudo awk -F: '$2==\"\"{print $1}' /etc/shadow 2>/dev/null | wc -l` (expect: 0)\n6. SUID count: `find / -xdev -perm -4000 -type f 2>/dev/null | wc -l`\n7. SSH permitroot: `sudo sshd -T 2>/dev/null | grep permitrootlogin`\n8. auditd rules: `sudo auditctl -l 2>/dev/null | wc -l`\n9. AppArmor enforce: `sudo aa-status 2>/dev/null | grep 'enforce mode' | head -1`\n10. Services running: `systemctl list-units --type=service --state=running 2>/dev/null | wc -l`\n11. Patches outstanding: `apt list --upgradable 2>/dev/null | wc -l`\n12. Compiler tools: `dpkg -l | grep -cE '^ii\\s+(gcc|make|build-essential)'`\n\n**For any FAIL or unexpected result: note the task number and fix it now.**\n\n**Final synthesis (3 sentences):** Overall posture, single most important remaining gap, and your confidence level for the capstone.",
+    "command_hint": "sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index' && sysctl kernel.randomize_va_space && stat -c '%a' /etc/shadow",
+    "filesystem_paths": [
+      {
+        "path": "/proc/sys/kernel/randomize_va_space",
+        "purpose": "ASLR - the hardening baseline marker",
+        "security_significance": "=2 on every hardened system; =0 means exploit mitigation is off",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Each FAIL here is a finding that will appear in the capstone",
+      "Fix findings now while the specific tasks are in context",
+      "A clean run here means the capstone can focus on assessment skill, not knowledge gaps"
+    ],
+    "common_mistakes": [
+      "Treating this as a formality and not actually investigating FAILs",
+      "Accepting 'it is probably fine' without verifying",
+      "Not noting the task to re-read when something is unclear"
+    ],
+    "industry_standards": [
+      "CIS Benchmark - every check here maps to a CIS section",
+      "Lynis hardening index - the automated summary"
+    ],
+    "verification_command": "sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'",
+    "expected_output": "Lynis hardening index - your current score before the capstone",
+    "hints": [
+      "Any unexpected result = look up the task and fix it now",
+      "The Lynis index should not have decreased since the long review",
+      "At 10+/12 checks passing and Lynis >70: you are ready for the capstone"
+    ],
+    "next_steps": [
+      "Task 168: Short review - Phase 5 final check",
+      "Task 169: Phase 5 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "medium_review",
+    "prerequisites": ["hardening_160", "hardening_165", "hardening_166"],
+    "wsl_compatible": true,
+    "wsl_notes": "All checks work in WSL2. Some (auditd, AppArmor) may show limitations. Note them as gaps for the capstone rather than ignoring them."
+  },
+  {
+    "task_id": "hardening_168",
+    "concept_id": "cis_benchmarks",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 168,
+    "title": "Short Review: Phase 5 Final Check",
+    "what": "The absolute final check before the Phase 5 capstone: a 10-question rapid-fire across the entire phase confirming readiness.",
+    "why": "The capstone is comprehensive. This final check is the last gate - if confidence is below threshold, there is still time to revisit one or two tasks. At threshold, proceed immediately.",
+    "when": "Immediately before the Phase 5 capstone. No other time this specific task applies.",
+    "core_principle": "Final Gate - This is the last checkpoint. Honest assessment here prevents discovering gaps in the capstone.",
+    "career_relevance": {
+      "cloud_security": "Pre-interview hardening confidence check - this is exactly how to prepare.",
+      "security_engineer": "Confirming readiness before a high-stakes assessment is good professional practice.",
+      "devsecops": "Pipeline gates check readiness before deployment. This is the manual equivalent."
+    },
+    "instruction": "Final 10-question check:\n\n1. ASLR=2, dmesg_restrict=1, suid_dumpable=0 - what do these protect against? (ASLR=exploit mitigation, dmesg=kernel info leak, suid_dumpable=credential in coredumps) Verify: `sysctl kernel.randomize_va_space kernel.dmesg_restrict fs.suid_dumpable 2>/dev/null`\n2. Command to mask a service permanently? (systemctl mask servicename - stronger than disable)\n3. CIS critical file permissions: /etc/passwd=644, /etc/shadow=640, /etc/sudoers=440 - all correct? Verify: `stat -c '%a %n' /etc/passwd /etc/shadow /etc/sudoers 2>/dev/null`\n4. AppArmor in complain mode provides...? (no protection - only logs)\n5. Three privilege escalation paths? (SUID binary; NOPASSWD shell in sudo; world-writable root cron)\n6. Lynis hardening index target? (>70 good, >80 strong) Current score? `sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'`\n7. auditd -k flag purpose? (tagging events with a key for fast ausearch retrieval)\n8. What does unattended-upgrades automate? (automatic application of security updates)\n9. Immutable infrastructure benefit for security? (drift impossible; compromised instances replaced with clean image; known-good baseline every deployment)\n10. PCI-DSS log retention requirement? (1 year; 90 days immediately available)\n\nSelf-score: 10 questions; 9-10 confident = ready for the capstone; below 9 = revisit flagged tasks first.",
+    "command_hint": "sysctl kernel.randomize_va_space kernel.dmesg_restrict fs.suid_dumpable 2>/dev/null && sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index'",
+    "filesystem_paths": [
+      {
+        "path": "/proc/sys/kernel/",
+        "purpose": "The kernel hardening state - the most-checked layer",
+        "security_significance": "Three parameters confirm the kernel security baseline",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Each question here maps to a real finding in a hardening engagement or interview",
+      "AppArmor complain mode is the most commonly misunderstood MAC concept",
+      "PCI-DSS log retention is the most commonly violated compliance requirement"
+    ],
+    "common_mistakes": [
+      "Being lenient on the self-score",
+      "Answering 'I know roughly' instead of precisely - precise recall is what the capstone tests"
+    ],
+    "industry_standards": [
+      "Everything in Phase 5 maps to CIS Benchmark, NIST 800-53, PCI-DSS, or compliance framework requirements"
+    ],
+    "verification_command": "sysctl kernel.randomize_va_space 2>/dev/null",
+    "expected_output": "kernel.randomize_va_space = 2 (the single most important value to know)",
+    "hints": [
+      "9+/10 = proceed to the capstone",
+      "8 or below = one or two tasks to re-read, then proceed",
+      "The capstone is 30-35 minutes; arriving confident makes it productive not stressful"
+    ],
+    "next_steps": [
+      "Task 169: Phase 5 Capstone - comprehensive system hardening assessment"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 10,
+    "exposure_type": "short_review",
+    "prerequisites": ["hardening_161", "hardening_165", "hardening_166", "hardening_167"],
+    "wsl_compatible": true,
+    "wsl_notes": "All verification commands work in WSL2."
+  },
+  {
+    "task_id": "hardening_169",
+    "concept_id": "hardening_assessment",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 169,
+    "title": "Phase 5 Capstone: Comprehensive System Hardening Assessment",
+    "what": "The Phase 5 capstone: conduct a complete, professional system hardening assessment - CIS benchmarks, kernel parameters, service minimisation, filesystem, user accounts, SSH, audit logging, MAC, network, privilege escalation, logging, patch posture, and operational discipline - and produce a written hardening assessment report.",
+    "why": "Phase 5 built every layer of system hardening. This capstone proves you can apply them together as a working professional: producing a hardening assessment that a security engineer, cloud security engineer, or DevSecOps practitioner would deliver as a core work product.",
+    "when": "This IS the work. System hardening assessments are recurring deliverables in every security role, required by virtually every compliance framework, and appear in interviews as practicals. This is what you will do on the job.",
+    "core_principle": "Assess, Remediate, Report - System hardening mastery is the ability to comprehensively assess a system's hardening posture, prioritise remediations, map findings to compliance requirements, and communicate clearly. The report is the product.",
+    "career_relevance": {
+      "cloud_security": "Cloud hardening assessments (CIS benchmark compliance for cloud workloads) are a primary cloud security deliverable. This capstone is directly applicable.",
+      "security_engineer": "The hardening assessment report is a defining security-engineering work product. Doing it end-to-end, well, is exactly what gets you hired.",
+      "devsecops": "Validating golden image hardening and codifying the baseline is core DevSecOps. This capstone is the manual skill behind the automation."
+    },
+    "instruction": "Conduct a full system hardening assessment and produce a written report.\n\n**SECTION A — Automated baseline:**\n1. Lynis full scan: `sudo lynis audit system --quick 2>/dev/null | tail -40`\n2. Record: hardening index, warning count, suggestion count\n\n**SECTION B — Kernel and OS:**\n3. Key parameters: `sysctl kernel.randomize_va_space kernel.dmesg_restrict kernel.kptr_restrict fs.suid_dumpable net.ipv4.ip_forward net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null`\n4. OS and kernel version: `uname -r && cat /etc/os-release | grep PRETTY`\n5. Outstanding patches: `apt list --upgradable 2>/dev/null | wc -l`\n\n**SECTION C — Services:**\n6. Running service count: `systemctl list-units --type=service --state=running 2>/dev/null | wc -l`\n7. Unnecessary services: `systemctl is-active avahi-daemon cups rpcbind bind9 2>/dev/null`\n\n**SECTION D — Filesystem:**\n8. Critical permissions: `stat -c '%a %n' /etc/passwd /etc/shadow /etc/group /etc/sudoers 2>/dev/null`\n9. SUID binaries: `find / -xdev -perm -4000 -type f 2>/dev/null | sort`\n10. World-writable files: `find / -xdev -type f -perm -0002 2>/dev/null | grep -vE '^/proc|^/sys|^/dev' | head -5`\n\n**SECTION E — User accounts:**\n11. UID 0 accounts: `awk -F: '$3==0{print $1}' /etc/passwd`\n12. Empty passwords: `sudo awk -F: '$2==\"\"{print $1}' /etc/shadow 2>/dev/null`\n13. Password algorithm: `grep ENCRYPT_METHOD /etc/login.defs && sudo grep -oP '\\$[0-9a-z]+' /etc/shadow 2>/dev/null | sort | uniq -c`\n14. System accounts with shells: `awk -F: '$3>0 && $3<1000 && $7 !~ /nologin|false/ {print $1, $7}' /etc/passwd`\n\n**SECTION F — SSH:**\n15. `sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|passwordauth|maxauthtries|x11forward|logingrace|allowagentforward'`\n\n**SECTION G — Privilege escalation:**\n16. Dangerous sudo: `sudo grep -rE 'NOPASSWD.*ALL|NOPASSWD.*(bash|sh|vi|vim|python|perl|find|awk|env)' /etc/sudoers /etc/sudoers.d/ 2>/dev/null`\n17. Capabilities: `getcap -r / 2>/dev/null`\n\n**SECTION H — Audit and logging:**\n18. `sudo auditctl -l 2>/dev/null | wc -l`\n19. `systemctl is-active rsyslog auditd 2>/dev/null`\n\n**SECTION I — MAC:**\n20. `sudo aa-status 2>/dev/null | grep -E 'loaded|enforce mode|complain mode' | head -3`\n\n**SECTION J — Network:**\n21. Exposed services: `ss -tln | grep -cE '0.0.0.0|\\[::\\]'`\n\n**SECTION K — Operational posture:**\n22. Unattended upgrades: `systemctl is-active unattended-upgrades 2>/dev/null`\n23. Compiler tools present: `dpkg -l | grep -cE '^ii\\s+(gcc|make|build-essential)'`\n\n**THE DELIVERABLE — write a structured hardening assessment report:**\n```\nSYSTEM HARDENING ASSESSMENT REPORT\nSystem: <hostname>    Date: <date>    Assessor: <you>\nLynis hardening index: <score>\n\n1. EXECUTIVE SUMMARY        (3-4 sentences: overall posture, Lynis score, headline risk)\n2. CRITICAL FINDINGS        (immediate risk: empty passwords, extra UID 0, NOPASSWD:ALL in sudo,\n                             AppArmor in complain mode, world-writable system files, ASLR off)\n3. HIGH / MEDIUM FINDINGS   (weak SSH settings, missing auditd rules, unnecessary services,\n                             compiler tools on production, outstanding patches, no MAC)\n4. COMPLIANCE MAPPING        Map top 3 findings to their CIS section numbers\n5. ATTACK SCENARIO           Trace an attacker from low-privilege user to root - which hardening\n                             controls block each step, and which do not?\n6. OPERATIONAL POSTURE       Is hardening sustained? (patch lag, automation, drift risk)\n7. WHAT THE SYSTEM DOES WELL (at least one)\n8. PRIORITISED REMEDIATION   Numbered, most critical first, each with the concrete fix and CIS reference\n9. RISK RATING               (Critical/High/Medium/Low with one-sentence justification)\n```",
+    "command_hint": "sudo lynis audit system --quick 2>/dev/null | grep -E 'Hardening index|Warning|Suggestion' | head -10 && sysctl kernel.randomize_va_space && awk -F: '$3==0{print $1}' /etc/passwd",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/lynis-report.dat",
+        "purpose": "Machine-readable Lynis output - the automated assessment foundation",
+        "security_significance": "The definitive automated baseline for the entire hardening assessment",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "The most critical single file in a user account assessment",
+        "security_significance": "Empty passwords or weak hashing here are always critical findings",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Privilege escalation policy - the escalation-path audit target",
+        "security_significance": "NOPASSWD: ALL or shell-spawner grants are immediate escalation paths",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A Lynis index below 65 means systemic hardening gaps - multiple critical controls are missing",
+      "One empty password or extra UID 0 is a critical finding regardless of everything else",
+      "NOPASSWD on any shell or interpreter gives any sudo user instant root",
+      "AppArmor in complain mode is listed as active but provides zero MAC protection",
+      "Outstanding kernel security patches represent exploitable vulnerabilities on every unpatched instance"
+    ],
+    "common_mistakes": [
+      "Collecting findings without writing the report - the report IS the deliverable",
+      "Not tracing the attack scenario - it is what proves the assessment has depth",
+      "Skipping the compliance mapping section - it is how findings become actionable for the business",
+      "Not including the operational posture section - hardening decays without operational discipline",
+      "Rating everything as Critical - calibrated risk ratings are the mark of an experienced assessor"
+    ],
+    "industry_standards": [
+      "CIS Benchmark for Ubuntu Linux - every finding maps to a section number",
+      "NIST 800-53: every control maps to a family (CM, AC, AU, IA, SC, SI)",
+      "PCI-DSS: findings map to requirements 1-12",
+      "NIST 800-53 CA-2/CA-7: Security Assessment / Continuous Monitoring"
+    ],
+    "verification_command": "echo 'Phase 5 Capstone complete — system hardening assessment report produced. 169 tasks done.'",
+    "expected_output": "Confirmation — and your completed, written hardening assessment report",
+    "hints": [
+      "Lynis index is your anchor metric - explain it, then build the detailed findings around it",
+      "Critical findings first: empty passwords, extra UID 0, NOPASSWD:ALL, AppArmor complain, ASLR off",
+      "The attack scenario trace is what makes the report compelling - trace a real attacker path",
+      "Compliance mapping (Section 4) turns technical findings into business language",
+      "Save this report - it is a strong portfolio piece demonstrating professional hardening capability"
+    ],
+    "next_steps": [
+      "Phase 5 complete — System Hardening & Compliance mastered",
+      "Task 170: Bonus task — hardening automation hands-on",
+      "Phase 6 begins: Automation & Scripting for Security"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 35,
+    "exposure_type": "mastery",
+    "prerequisites": ["hardening_160", "hardening_167", "hardening_168"],
+    "wsl_compatible": true,
+    "wsl_notes": "Full assessment works in WSL2. Some controls will be absent (auditd, GRUB, LUKS) - note them as gaps in the posture. A clean WSL2 Ubuntu system will have a Lynis index around 55-65; a hardened one should be 70+. The assessment methodology and the report format transfer directly to real servers and to cloud instance hardening."
+  },
+  {
+    "task_id": "hardening_170",
+    "concept_id": "hardening_automation",
+    "phase": 5,
+    "domain": "System Hardening & Compliance",
+    "sequence_number": 170,
+    "title": "Bonus: Hardening Automation Hands-On",
+    "what": "Write a simple bash script that applies a set of CIS Level 1 kernel and permission hardening controls, verifies each one was applied, and produces a pass/fail report.",
+    "why": "The capstone assessed the current state. This task builds forward: automating the remediation. Writing even a simple hardening script cements the skill into practical automation knowledge and produces a real, runnable artefact.",
+    "when": "After completing the capstone. When preparing for a DevSecOps role interview. When wanting a tangible hardening artifact beyond the assessment report.",
+    "core_principle": "Automate What You Can Verify - A hardening script that also verifies produces auditable results. Write the check alongside the fix.",
+    "career_relevance": {
+      "cloud_security": "Hardening automation is how CIS controls are applied to cloud images and instances at scale.",
+      "security_engineer": "A working hardening script demonstrates practical depth beyond assessment knowledge.",
+      "devsecops": "This is literally the job: write the hardening automation, verify it works, version-control it."
+    },
+    "instruction": "Write a basic hardening verification script:\n1. Create the script:\n```\ncat > /tmp/harden_verify.sh << 'SCRIPT'\n#!/bin/bash\n# CIS Level 1 Hardening Verification Script\nPASS=0; FAIL=0\n\ncheck() {\n    local desc=\"$1\" expected=\"$2\" actual=\"$3\"\n    if [ \"$actual\" = \"$expected\" ]; then\n        echo \"  PASS: $desc\"\n        ((PASS++))\n    else\n        echo \"  FAIL: $desc (expected=$expected, got=$actual)\"\n        ((FAIL++))\n    fi\n}\n\necho \"=== CIS Hardening Verification ===\"\n\n# Kernel parameters\ncheck \"ASLR enabled\" \"2\" \"$(sysctl -n kernel.randomize_va_space 2>/dev/null)\"\ncheck \"Kernel pointer restriction\" \"2\" \"$(sysctl -n kernel.kptr_restrict 2>/dev/null)\"\ncheck \"dmesg restricted\" \"1\" \"$(sysctl -n kernel.dmesg_restrict 2>/dev/null)\"\ncheck \"SUID core dumps disabled\" \"0\" \"$(sysctl -n fs.suid_dumpable 2>/dev/null)\"\ncheck \"IP forwarding disabled\" \"0\" \"$(sysctl -n net.ipv4.ip_forward 2>/dev/null)\"\ncheck \"rp_filter enabled\" \"1\" \"$(sysctl -n net.ipv4.conf.all.rp_filter 2>/dev/null)\"\ncheck \"SYN cookies enabled\" \"1\" \"$(sysctl -n net.ipv4.tcp_syncookies 2>/dev/null)\"\ncheck \"Source routing disabled\" \"0\" \"$(sysctl -n net.ipv4.conf.all.accept_source_route 2>/dev/null)\"\n\n# File permissions\ncheck \"/etc/passwd is 644\" \"644\" \"$(stat -c %a /etc/passwd 2>/dev/null)\"\ncheck \"/etc/shadow is 640 or stricter\" \"1\" \"$([ $(stat -c %a /etc/shadow 2>/dev/null) -le 640 ] && echo 1 || echo 0)\"\n\n# User accounts  \ncheck \"Only root has UID 0\" \"1\" \"$(awk -F: '$3==0{c++}END{print c}' /etc/passwd)\"\ncheck \"No empty passwords\" \"0\" \"$(sudo awk -F: '$2==\"\"{c++}END{print c+0}' /etc/shadow 2>/dev/null)\"\ncheck \"Password algorithm is SHA512 or better\" \"1\" \"$(grep -qE 'SHA512|yescrypt' /etc/login.defs && echo 1 || echo 0)\"\n\n# SSH\ncheck \"SSH root login disabled\" \"no\" \"$(sudo sshd -T 2>/dev/null | grep '^permitrootlogin' | awk '{print $2}')\"\ncheck \"SSH empty passwords disabled\" \"no\" \"$(sudo sshd -T 2>/dev/null | grep '^permitemptypasswords' | awk '{print $2}')\"\n\necho \"\"\necho \"=== Results: ${PASS} PASS, ${FAIL} FAIL ===\"\n[ $FAIL -eq 0 ] && echo 'All checks passed!' || echo \"${FAIL} finding(s) need remediation\"\nSCRIPT\nchmod +x /tmp/harden_verify.sh\n```\n2. Run it: `sudo bash /tmp/harden_verify.sh`\n3. Review the output - which checks fail on your system?\n4. Pick one FAIL and apply the fix: e.g. `sudo sysctl -w kernel.dmesg_restrict=1 && echo 'kernel.dmesg_restrict=1' | sudo tee -a /etc/sysctl.d/99-hardening.conf`\n5. Re-run the script and confirm the FAIL is now a PASS\n6. Cleanup: `rm /tmp/harden_verify.sh`",
+    "command_hint": "sudo bash /tmp/harden_verify.sh 2>/dev/null || echo 'create the script first (step 1)'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/sysctl.d/99-hardening.conf",
+        "purpose": "Persistent kernel hardening parameters",
+        "security_significance": "Where fixes from the verification script should be persisted",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A verification script run regularly detects configuration drift",
+      "Each FAIL in the script is a CIS finding with a specific remediation",
+      "The script output is machine-parseable - it can feed into monitoring pipelines"
+    ],
+    "common_mistakes": [
+      "Writing hardening scripts without verification - you do not know if the change was applied",
+      "Not persisting sysctl changes to /etc/sysctl.d/ (lost on reboot)",
+      "Running the script once and never again (drift detection requires periodic runs)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark - every check in this script maps to a specific CIS control",
+      "OpenSCAP/Lynis do this at much greater scale - this script demonstrates the principle",
+      "Infrastructure as Code security: hardening scripts are the foundation"
+    ],
+    "verification_command": "sudo bash /tmp/harden_verify.sh 2>/dev/null | grep -E 'PASS|FAIL' | wc -l",
+    "expected_output": "Count of checks run (15 expected) - all should ideally be PASS on a well-hardened system",
+    "hints": [
+      "This script pattern (check function, PASS/FAIL counts) is how production hardening validation scripts work",
+      "Add more checks as you learn more hardening controls",
+      "Version-control this script - it is a deployable security tool",
+      "The fix-then-re-run pattern confirms remediations actually work"
+    ],
+    "next_steps": [
+      "Phase 5 complete - all 30 tasks done",
+      "Phase 6: Automation & Scripting for Security begins",
+      "Phase 6 builds on this bonus task into full security automation"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 18,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["hardening_169"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full script works in WSL2. Some checks (shadow, sshd -T) need sudo. Some kernel parameters may show different values in WSL due to the shared kernel - that is expected and noted in the output. The script pattern and the fix-verify workflow transfer directly to real servers."
+  }
+]

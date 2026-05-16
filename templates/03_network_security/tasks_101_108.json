@@ -1,0 +1,589 @@
+[
+  {
+    "task_id": "netsec_101",
+    "concept_id": "intrusion_prevention",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 101,
+    "title": "Medium Review: Detection and Automated Response",
+    "what": "Review the detection-and-response chain - connection analysis, scan detection, log signatures, and fail2ban automation - by tracing how a brute-force attack would be detected and stopped on a system.",
+    "why": "Detection and response only matter assembled into a working chain. Reviewing it as one flow - from the first suspicious connection to the automatic firewall ban - builds the operational understanding that distinguishes someone who can run a defended system from someone who just knows the tools.",
+    "when": "Consolidating detection knowledge. Designing or auditing a host's defensive monitoring. Interview practicals on detection-and-response. Verifying that an exposed host actually detects and stops attacks.",
+    "core_principle": "Detection Into Response - Awareness alone changes nothing. The value is the chain: detect the pattern, decide, and enforce a block - automatically and continuously.",
+    "career_relevance": {
+      "cloud_security": "Cloud detect-and-respond pipelines (monitoring -> rule -> automated block) are this same chain at scale - the model is identical.",
+      "security_engineer": "Designing and auditing the detection-and-response chain is core security-operations work.",
+      "devsecops": "Wiring detection to automated response, codified into infrastructure, is a standard DevSecOps deliverable."
+    },
+    "instruction": "Trace the detection-and-response chain for a brute-force scenario: 'an attacker is brute-forcing SSH against this host'.\n\n**Detection - what would you see at each layer:**\n1. Connections: `ss -tan` during an attack shows many connections from one source - simulate the view: `ss -tn | awk '{print $5}' | cut -d: -f1 | sort | uniq -c | sort -rn | head`\n2. Logs: failed-login signature - `sudo grep 'Failed password' /var/log/auth.log 2>/dev/null | tail -10` and count by source: `sudo grep 'Failed password' /var/log/auth.log 2>/dev/null | grep -oE 'from [0-9.]+' | sort | uniq -c | sort -rn`\n3. The signature: many failures from one IP within a short window - the same count-based pattern as scan detection\n\n**Response - how it gets stopped:**\n4. fail2ban watches that exact log pattern: `sudo fail2ban-client status sshd 2>/dev/null` (shows currently-banned IPs if active)\n5. The enforcement: fail2ban writes a firewall rule - `sudo iptables -L -n 2>/dev/null | grep -iE 'f2b|REJECT|DROP' | head`\n6. The loop: log pattern detected -> threshold exceeded -> firewall rule added -> attacker's source blocked\n\n**Assess the chain on this host:**\n7. Is each link present? Detection (logs being written + readable), threshold logic (fail2ban or equivalent), enforcement (working firewall)?\n8. Where is the chain broken or weak on this system?\n\n**Summary:** in 3-4 sentences - trace how a brute-force would be detected and stopped here, and name the weakest link in the chain.",
+    "command_hint": "sudo grep 'Failed password' /var/log/auth.log 2>/dev/null | grep -oE 'from [0-9.]+' | sort | uniq -c | sort -rn",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "The detection source - failed-login signatures live here",
+        "security_significance": "The first link in the chain; if it is not written or readable, detection fails before it starts",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/fail2ban.log",
+        "purpose": "Records the response - every detection and ban",
+        "security_significance": "Evidence that the chain is actually firing and stopping attacks",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The chain is only as strong as its weakest link - detection without enforcement, or enforcement without detection, stops nothing",
+      "The brute-force signature is the same count-based pattern as scan detection: volume from one source in a window",
+      "fail2ban depends on logs being written AND a working firewall - it sits between the two and needs both",
+      "Automated response scales to the constant volume of attacks; manual response does not",
+      "A broken link anywhere - unwritten logs, disabled jail, broken firewall - silently defeats the whole chain"
+    ],
+    "common_mistakes": [
+      "Assuming detection tools imply response - they are separate links that must connect",
+      "Not verifying logs are actually being written and are readable (detection's foundation)",
+      "Forgetting fail2ban depends on the firewall - testing detection but not enforcement",
+      "Reviewing tools individually instead of tracing the end-to-end chain",
+      "Not identifying the weakest link - the actionable conclusion of the review"
+    ],
+    "industry_standards": [
+      "NIST 800-94: Intrusion Detection and Prevention Systems",
+      "MITRE ATT&CK T1110: Brute Force",
+      "NIST 800-61: Incident Handling - detection and analysis phase"
+    ],
+    "verification_command": "sudo grep -c 'Failed' /var/log/auth.log 2>/dev/null || echo 0",
+    "expected_output": "Count of failed authentication entries - the raw material the detection chain consumes",
+    "hints": [
+      "Trace the whole chain: suspicious connections -> log signature -> threshold logic -> firewall enforcement",
+      "The brute-force signature is the scan signature: volume from one source in a short window",
+      "fail2ban sits between logs and firewall - it needs both working to function",
+      "The review's conclusion is the weakest link - that is what you would fix first"
+    ],
+    "next_steps": [
+      "Task 102: Short review - Phase 3 first-half consolidation",
+      "Task 103: Intrusion detection concepts",
+      "Task 105: SSH tunnelling and port forwarding"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 14,
+    "exposure_type": "medium_review",
+    "prerequisites": ["netsec_082", "netsec_096", "netsec_097", "netsec_100"],
+    "wsl_compatible": true,
+    "wsl_notes": "The detection-and-response chain is fully traceable in WSL2 conceptually; auth logs may be sparse and fail2ban may not fully run without systemd. The chain-thinking - and identifying the weakest link - transfers directly to internet-exposed servers where this chain genuinely defends the host."
+  },
+  {
+    "task_id": "netsec_102",
+    "concept_id": "network_stack",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 102,
+    "title": "Short Review: Phase 3 First-Half Consolidation",
+    "what": "A brisk, broad consolidation of Phase 3's first half - network stack, sockets and exposure, packet capture, DNS, recon, firewalls, kernel hardening, and automated response - before the more advanced second half.",
+    "why": "The first half of Phase 3 covered a lot of ground across tasks 81-101. A quick, complete pass now surfaces anything not fully retained, so the second half builds on solid foundations rather than gaps.",
+    "when": "Consolidating before the second half of Phase 3. Refreshing network-security fundamentals before an interview. Quick self-assessment of where the gaps are.",
+    "core_principle": "Consolidate Before You Advance - The advanced topics assume the fundamentals are solid. A quick, honest review confirms that assumption holds.",
+    "career_relevance": {
+      "cloud_security": "Broad, ready recall of network-security fundamentals underpins confident cloud network work.",
+      "security_engineer": "Interviews probe breadth quickly - fluent recall across the network-security domain is exactly what is tested.",
+      "devsecops": "Fast, correct recall keeps network-security work from being a bottleneck in pipeline and infrastructure tasks."
+    },
+    "instruction": "Rapid Phase 3 consolidation - answer each, then run to confirm:\n1. Q: Command to see all listening sockets with binding address and process? Run: `sudo ss -tulnp 2>/dev/null | head -5`\n2. Q: Difference between a service on 0.0.0.0 and on 127.0.0.1? (Answer from memory)\n3. Q: tcpdump - capture 5 packets, any interface, no DNS resolution? Run: `sudo tcpdump -i any -c 5 -n 2>/dev/null`\n4. Q: Which three files define the DNS resolution path and order? (Answer: /etc/nsswitch.conf, /etc/hosts, /etc/resolv.conf)\n5. Q: The core signature of a port scan? (Answer: many connection attempts from one source in a short window)\n6. Q: The three host firewall chains and what each governs? (Answer: INPUT inbound, OUTPUT outbound, FORWARD routed-through)\n7. Q: What does 'default-deny' mean for a firewall chain? (Answer: chain policy is DROP; explicit ACCEPT rules for what is needed)\n8. Q: The two rules a default-deny firewall must have before the policy goes DROP? (Answer: allow loopback; allow ESTABLISHED,RELATED) Run: `sudo iptables -L INPUT -n -v 2>/dev/null | head -5`\n9. Q: Name three network kernel hardening sysctl settings and their hardened values. (Answer: ip_forward=0, accept_redirects=0, tcp_syncookies=1, rp_filter=1 - any three) Run: `sudo sysctl -a 2>/dev/null | grep -E 'ip_forward|tcp_syncookies'`\n10. Q: What does fail2ban do, and which file do you edit to configure it? (Answer: detects attack patterns in logs and bans the source via the firewall; edit jail.local)\n\n**Self-score:** how many of the 10 could you answer confidently without looking back? Under 8 - revisit the specific task before continuing to the second half of Phase 3.",
+    "command_hint": "sudo ss -tulnp 2>/dev/null | head -5 && sudo iptables -L INPUT -n 2>/dev/null | head -1",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Socket-data recall checkpoint",
+        "security_significance": "The authoritative connection data source - core network-analysis knowledge",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sysctl.conf",
+        "purpose": "Kernel hardening recall checkpoint",
+        "security_significance": "Where persistent network kernel hardening lives - core hardening knowledge",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Service exposure, firewall posture, kernel tunables, and automated response are the pillars of host network security",
+      "0.0.0.0 means exposed to every network; 127.0.0.1 means local-only - a fundamental risk distinction",
+      "Default-deny with minimal explicit allows is the firewall foundation - everything else is exceptions",
+      "The scan/brute-force signature - volume from one source in a window - underpins most network detection",
+      "Each fundamental is a building block the second half of Phase 3 will assume you have"
+    ],
+    "common_mistakes": [
+      "Skipping consolidation - the unrefreshed fundamental is the one that fails later",
+      "Confident-but-wrong recall - verify against the commands",
+      "Not self-scoring honestly and revisiting weak spots before advancing",
+      "Treating this as filler rather than the gap-check it is meant to be"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Sections 2 and 3: Services and Network Configuration",
+      "NIST 800-41 / 800-94: Firewalls / Intrusion Detection and Prevention",
+      "NIST 800-123: General server security guidance"
+    ],
+    "verification_command": "ss -tuln | grep -c LISTEN",
+    "expected_output": "Count of listening sockets - a quick confirmation the fundamentals toolkit is working",
+    "hints": [
+      "The Phase 3 pillars so far: exposure, firewall, kernel tunables, detection-and-response",
+      "Anything you had to look up is the task to revisit now, while it is quick",
+      "8+/10 confident answers means you are ready for the advanced second half",
+      "Recall the 'why' with each answer - the advanced tasks reward reasoning"
+    ],
+    "next_steps": [
+      "Task 103: Intrusion detection concepts",
+      "Task 105: SSH tunnelling and port forwarding",
+      "Task 110: VPN concepts and encrypted transport"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["netsec_081", "netsec_088", "netsec_094", "netsec_098", "netsec_100"],
+    "wsl_compatible": true,
+    "wsl_notes": "All consolidation checks run in WSL2 (tcpdump may need installing). Some commands assume a firewall or fail2ban is configured - if absent, recall the answer from memory, since the knowledge is what is being consolidated."
+  },
+  {
+    "task_id": "netsec_103",
+    "concept_id": "intrusion_detection",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 103,
+    "title": "Intrusion Detection Concepts",
+    "what": "Understand intrusion detection: the difference between network-based (NIDS) and host-based (HIDS) detection, signature-based versus anomaly-based approaches, and the IDS-versus-IPS distinction.",
+    "why": "Firewalls control what can connect; intrusion detection notices when something malicious is happening despite the controls. Understanding the detection landscape - what each approach catches and misses - is foundational to designing layered defense and to working with the detection tools you will meet everywhere.",
+    "when": "Designing a defensive monitoring strategy. Choosing or evaluating detection tooling. Understanding why an attack was or was not caught. Working with a SIEM or IDS in any security role. Architecting defense in depth.",
+    "core_principle": "Detect What Prevention Misses - No prevention is perfect. Intrusion detection is the assumption that something will get through, and the commitment to notice when it does.",
+    "career_relevance": {
+      "cloud_security": "Cloud-native detection (GuardDuty-style services, flow-log analysis) maps directly onto NIDS/HIDS and signature/anomaly concepts.",
+      "security_engineer": "Detection engineering - writing and tuning detection logic - is a major security-engineering specialism built on these concepts.",
+      "devsecops": "Detection for deployed workloads and pipelines uses the same models; understanding them shapes how you instrument systems."
+    },
+    "instruction": "Explore intrusion detection concepts (conceptual + inspection of what is available):\n1. Understand the two placements:\n   - NIDS (network-based): watches traffic on the wire/segment - sees scans, exploits, C2 patterns across hosts (e.g. Snort, Suricata, Zeek)\n   - HIDS (host-based): watches a single host - file integrity, log patterns, process behavior (e.g. AIDE, OSSEC, auditd-based)\n2. Understand the two methods:\n   - Signature-based: matches known-bad patterns - precise, low false positives, but blind to novel attacks\n   - Anomaly-based: flags deviation from a learned baseline - can catch novel attacks, but more false positives\n3. Understand IDS vs IPS: an IDS detects and alerts; an IPS detects and actively blocks (fail2ban is effectively a simple log-based IPS)\n4. See what host-based detection material you already have: `which aide auditctl 2>/dev/null` and recall auditd from Phase 2\n5. Inspect the log sources NIDS/HIDS rules consume: `ls -la /var/log/ | grep -E 'auth|syslog|kern' `\n6. Reflect on coverage: a NIDS would catch a port scan crossing the network; a HIDS would catch a modified /etc/passwd - they cover different ground, which is why mature environments run both\n7. Reflect on the tradeoff: where would you accept more false positives (anomaly) versus fewer detections (signature)?",
+    "command_hint": "which aide auditctl snort suricata 2>/dev/null; ls /var/log/ | grep -E 'auth|syslog'",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/",
+        "purpose": "The primary data source for host-based detection",
+        "security_significance": "HIDS rules consume these logs - their integrity and completeness directly affect detection quality",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/snort/",
+        "purpose": "Configuration location for the Snort NIDS (when installed)",
+        "security_significance": "Holds the rule sets that define what network traffic is considered malicious",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "NIDS and HIDS cover different ground - a scan crossing the network vs a modified file on a host - mature defense runs both",
+      "Signature-based detection is precise but blind to novel attacks; anomaly-based catches novelty but generates more false positives",
+      "An IDS only alerts - someone or something must act on the alert; an IPS acts automatically but a false positive becomes a self-inflicted block",
+      "Detection quality depends entirely on the data it sees - incomplete or tampered logs blind a HIDS",
+      "Detection is the layer that assumes prevention will fail - it is not optional in a serious defense"
+    ],
+    "common_mistakes": [
+      "Treating a firewall as sufficient and skipping detection entirely",
+      "Relying only on signature-based detection and being blind to anything novel",
+      "Deploying anomaly detection without tuning, then ignoring it because of false-positive fatigue",
+      "Running an IDS but having no process to act on its alerts",
+      "Choosing NIDS or HIDS as if it were either/or - they are complementary"
+    ],
+    "industry_standards": [
+      "NIST 800-94: Guide to Intrusion Detection and Prevention Systems",
+      "MITRE ATT&CK: detection coverage is commonly mapped against this framework",
+      "NIST 800-53 SI-4: System Monitoring",
+      "The Pyramid of Pain: a model for the value of different detection signatures"
+    ],
+    "verification_command": "ls /var/log/ 2>/dev/null | grep -cE 'auth|syslog|kern'",
+    "expected_output": "Count of core log files available as detection data sources",
+    "hints": [
+      "Two placements (NIDS network-wide, HIDS single-host), two methods (signature precise, anomaly novel-catching)",
+      "IDS alerts; IPS acts - fail2ban is a simple log-based IPS",
+      "Detection quality is bounded by data quality - protect and complete your logs",
+      "Mature environments run both NIDS and HIDS - they catch different things"
+    ],
+    "next_steps": [
+      "Task 104: Network monitoring strategy and log sources",
+      "Task 105: SSH tunnelling and port forwarding",
+      "Task 141: System hardening begins (Phase 5) - HIDS-related controls"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_096", "netsec_100", "netsec_101"],
+    "wsl_compatible": true,
+    "wsl_notes": "The concepts are fully learnable in WSL2 and you can inspect available log sources and tools. Full NIDS/HIDS deployment is better practiced on a VM or cloud instance, but the conceptual framework - NIDS/HIDS, signature/anomaly, IDS/IPS - transfers directly and is exactly what you will apply professionally."
+  },
+  {
+    "task_id": "netsec_104",
+    "concept_id": "network_monitoring_strategy",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 104,
+    "title": "Network Monitoring Strategy and Log Sources",
+    "what": "Design a coherent network monitoring strategy: identify the log sources that matter, understand what each reveals, and reason about coverage, retention, and centralization so that monitoring is deliberate rather than accidental.",
+    "why": "Tools without strategy produce noise and blind spots. A monitoring strategy decides what to watch, why, and how the data is collected and kept - so that when an incident happens, the evidence exists and is findable. This is the difference between hoping you would catch an attack and knowing you would.",
+    "when": "Building a monitoring capability for a host or environment. Auditing whether existing monitoring has gaps. Preparing for compliance (which mandates log coverage and retention). After an incident revealed a blind spot. Designing defense in depth.",
+    "core_principle": "Monitor by Design - Coverage, retention, and centralization should be deliberate decisions, not accidents of default configuration. Decide what you need to see before the incident, not during it.",
+    "career_relevance": {
+      "cloud_security": "Cloud monitoring strategy - which logs to enable, where to centralize, how long to retain - is a core, high-value cloud security design task.",
+      "security_engineer": "Designing log coverage and feeding a SIEM is foundational detection-engineering work.",
+      "devsecops": "Monitoring strategy is codified into infrastructure - which logs ship where, with what retention - a standard DevSecOps design responsibility."
+    },
+    "instruction": "Design and assess a network monitoring strategy:\n1. Inventory the log sources on this host and what each reveals:\n   - `/var/log/auth.log` - authentication, sudo, SSH (who got in, who tried)\n   - `/var/log/syslog` - general system events, including firewall drops if logging is enabled\n   - `/var/log/kern.log` - kernel events, including some network events\n   - `journalctl` - systemd's unified log, often the richest single source: `journalctl --no-pager -n 5 2>/dev/null`\n   - fail2ban, IDS logs - detection-specific\n2. List what is actually present: `ls -la /var/log/ | grep -vE '^d' | head -20`\n3. Assess COVERAGE: for each thing you would want to detect (failed logins, scans, firewall drops, new connections), is there a log source that would show it? Where are the gaps?\n4. Assess RETENTION: how long is data kept? `ls -la /var/log/*.gz 2>/dev/null | head` (rotated archives) and check rotation config: `cat /etc/logrotate.conf | grep -E 'rotate|weekly|daily|monthly' | head`\n5. Assess CENTRALIZATION: are logs only local (tamperable by a root-level attacker, lost if the host dies) or shipped elsewhere? A root attacker can edit local logs - centralization is the defense\n6. Assess INTEGRITY: who can read and write these logs? `ls -la /var/log/auth.log /var/log/syslog 2>/dev/null`\n7. Reflect and design: write a 4-point monitoring strategy for this host - what to collect, why, retention target, and whether/how to centralize",
+    "command_hint": "ls -la /var/log/ | grep -vE '^d' | head -20 && cat /etc/logrotate.conf | grep -E 'rotate|weekly|daily' | head",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/",
+        "purpose": "The central repository of host log sources",
+        "security_significance": "The raw material of all monitoring - coverage, retention, and integrity all start here",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/logrotate.conf",
+        "purpose": "Defines log rotation - how long logs are kept before being aged out",
+        "security_significance": "Retention policy lives here; too-aggressive rotation destroys evidence before it is needed",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/rsyslog.conf",
+        "purpose": "syslog configuration, including any forwarding to a central log server",
+        "security_significance": "Where centralization is configured - shipping logs off-host protects them from local tampering",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/journal/",
+        "purpose": "systemd's binary journal storage",
+        "security_significance": "Often the richest unified log source; its retention and size limits affect how much history is available",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Coverage gaps mean blind spots - an attack in an unmonitored area leaves no evidence to find",
+      "Too-aggressive log rotation destroys evidence before an incident is even discovered - retention must match detection timelines",
+      "Local-only logs can be edited or deleted by a root-level attacker - centralization off-host is the integrity defense",
+      "Log integrity matters: logs readable or writable by the wrong users are unreliable as evidence",
+      "Monitoring designed deliberately answers 'would we catch this?' with confidence; accidental monitoring answers it with hope"
+    ],
+    "common_mistakes": [
+      "Accepting default log configuration without assessing whether it covers what you need to detect",
+      "Setting log rotation so short that evidence is gone before an incident is found",
+      "Relying solely on local logs that a root-level attacker can tamper with",
+      "Not knowing what each log source actually reveals, so missing the right source during an investigation",
+      "Treating monitoring as 'install a tool' rather than 'design coverage, retention, and centralization'"
+    ],
+    "industry_standards": [
+      "NIST 800-92: Guide to Computer Security Log Management",
+      "PCI-DSS Requirement 10: Log coverage, retention (one year), and review",
+      "NIST 800-53 AU family: Audit and Accountability",
+      "ISO 27001 A.12.4: Logging and monitoring"
+    ],
+    "verification_command": "ls /var/log/ 2>/dev/null | wc -l",
+    "expected_output": "Count of items in /var/log - the breadth of available log sources to build a strategy on",
+    "hints": [
+      "Strategy has four parts: coverage (what to collect), retention (how long), centralization (where), integrity (who can touch it)",
+      "Know what each source reveals - auth.log for access, syslog for general + firewall drops, journalctl for the unified view",
+      "Local-only logs are tamperable by root and lost if the host dies - centralization is the fix",
+      "Match retention to detection timelines - many incidents are found weeks after they start"
+    ],
+    "next_steps": [
+      "Task 105: SSH tunnelling and port forwarding",
+      "Task 110: VPN concepts and encrypted transport",
+      "Task 191: Incident response fundamentals (Phase 7)"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_095", "netsec_103", "foundation_019"],
+    "wsl_compatible": true,
+    "wsl_notes": "Log sources, logrotate, and rsyslog config are all inspectable in WSL2, though WSL's log set is sparser than a server's and journald behavior depends on the WSL version. The monitoring-strategy framework - coverage, retention, centralization, integrity - transfers directly to real servers and is a high-value cloud security design skill."
+  },
+  {
+    "task_id": "netsec_105",
+    "concept_id": "ssh_tunnelling",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 105,
+    "title": "SSH Tunnelling and Port Forwarding",
+    "what": "Use SSH's port forwarding: local forwarding, remote forwarding, and dynamic (SOCKS proxy) forwarding. Understand how each works, its legitimate uses, and its security implications as both a tool and an attack technique.",
+    "why": "SSH tunnelling is a powerful, encrypted way to reach services across network boundaries - and exactly because of that, attackers use it for pivoting and exfiltration. Understanding tunnelling makes you effective (securely reaching internal services) and dangerous-aware (recognising tunnelling abuse in an investigation).",
+    "when": "Securely reaching a service that should not be directly exposed. Accessing internal resources through a bastion. Pivoting during authorized testing. Investigating suspicious SSH activity. Hardening SSH config to control forwarding.",
+    "core_principle": "The Tunnel Cuts Both Ways - SSH forwarding is a legitimate way to reach services securely and an attacker's way to pivot and exfiltrate. Understand it as both, and control it deliberately.",
+    "career_relevance": {
+      "cloud_security": "Bastion-host access patterns and reaching private cloud resources rely heavily on SSH forwarding - it is everyday cloud access.",
+      "security_engineer": "Recognising SSH tunnelling abuse (pivoting, exfiltration) in an investigation is core skill; controlling it in sshd_config is core hardening.",
+      "devsecops": "Pipelines and operators use SSH tunnels to reach internal services; understanding and securing this is a DevSecOps concern."
+    },
+    "instruction": "Practice SSH port forwarding (you can demo against localhost; an SSH server must be running):\n1. Confirm an SSH server is available locally: `sudo systemctl status ssh 2>/dev/null | head -2 || sudo service ssh status 2>/dev/null`\n2. LOCAL forwarding (-L) - bring a remote service to a local port: `ssh -L 8080:localhost:80 -N -f localhost` then `ss -tln | grep 8080` (now local port 8080 tunnels to port 80 on the SSH server's side)\n3. Understand the syntax: `-L localport:targethost:targetport sshserver` - traffic to localport is tunnelled, encrypted, and emerges at targethost:targetport as seen from the SSH server\n4. REMOTE forwarding (-R) - expose a local service on the remote side: conceptually `ssh -R 9090:localhost:3000 sshserver` makes the SSH server's port 9090 reach your local port 3000 (this is the direction attackers abuse for reverse access)\n5. DYNAMIC forwarding (-D) - a SOCKS proxy: `ssh -D 1080 -N -f localhost` then `ss -tln | grep 1080` (port 1080 becomes a SOCKS proxy routing through the SSH connection)\n6. Clean up your tunnels: `pkill -f 'ssh -L 8080'; pkill -f 'ssh -D 1080'` then confirm `ss -tln | grep -E '8080|1080'` shows nothing\n7. See the hardening side: `sudo grep -iE 'AllowTcpForwarding|GatewayPorts|PermitTunnel' /etc/ssh/sshd_config` - AllowTcpForwarding no disables forwarding entirely on a server that should not permit it\n8. Reflect: in an investigation, an unexplained `ssh -R` or `ssh -D` process, or SSH with forwarding to odd ports, is a pivoting/exfiltration indicator",
+    "command_hint": "ssh -L 8080:localhost:80 -N -f localhost && ss -tln | grep 8080 && pkill -f 'ssh -L 8080'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Where forwarding is permitted or denied on the server side",
+        "security_significance": "AllowTcpForwarding, GatewayPorts, and PermitTunnel control whether the server allows tunnelling at all - key hardening settings",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/config",
+        "purpose": "Client-side config where forwarding can be defined per-host",
+        "security_significance": "Persistent forwarding definitions live here - audit them to understand established tunnelling paths",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Local forwarding (-L) reaches a service through the SSH server - legitimate for accessing internal services securely",
+      "Remote forwarding (-R) exposes a local service on the remote side - the direction attackers abuse to create reverse access into a network",
+      "Dynamic forwarding (-D) turns SSH into a SOCKS proxy - powerful for legitimate access, and a clean exfiltration/pivot channel for attackers",
+      "All forwarded traffic is encrypted inside the SSH tunnel - invisible to network inspection between the endpoints",
+      "AllowTcpForwarding no in sshd_config disables tunnelling entirely - appropriate for servers that should never be a pivot point",
+      "In an investigation, unexplained ssh -R / ssh -D processes or forwarding to unusual ports are strong pivoting/exfiltration indicators"
+    ],
+    "common_mistakes": [
+      "Confusing the direction of -L versus -R (local brings remote-to-you; remote exposes you-to-remote)",
+      "Leaving tunnels running long after they are needed - persistent, forgotten access paths",
+      "Not knowing that forwarded traffic is encrypted and therefore invisible to mid-path inspection",
+      "Leaving AllowTcpForwarding enabled on servers that have no legitimate need to be tunnel endpoints",
+      "Overlooking SSH tunnelling as an exfiltration/pivot channel during investigations because 'it is just SSH'"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1572: Protocol Tunneling",
+      "MITRE ATT&CK T1090: Proxy (including internal proxy via SSH)",
+      "NIST 800-53 AC-17 / SC-7: Remote Access / Boundary Protection",
+      "CIS Benchmark: SSH forwarding configuration controls"
+    ],
+    "verification_command": "ss -tln | grep -cE ':8080|:1080' || echo 0",
+    "expected_output": "Count of active demo tunnel ports while testing (then 0 after cleanup) - confirms tunnels open and close as expected",
+    "hints": [
+      "-L local (remote service -> your local port), -R remote (your local service -> remote port), -D dynamic (SOCKS proxy)",
+      "-N means no remote command, -f means background - common for setting up a tunnel and leaving it",
+      "Forwarded traffic is encrypted inside the tunnel - invisible to inspection between endpoints",
+      "Hardening: AllowTcpForwarding no shuts tunnelling off entirely; in investigations, watch for unexplained -R and -D"
+    ],
+    "next_steps": [
+      "Task 106: Bastion hosts and jump-host architecture",
+      "Task 110: VPN concepts and encrypted transport",
+      "Task 112: Medium review - secure remote access"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_083", "netsec_102"],
+    "wsl_compatible": true,
+    "wsl_notes": "SSH forwarding works in WSL2 if openssh-server is installed and running (sudo apt install openssh-server && sudo service ssh start). You can demo all three forwarding types against localhost. The behavior, syntax, and security implications transfer directly to real bastion and multi-host environments."
+  },
+  {
+    "task_id": "netsec_106",
+    "concept_id": "bastion_architecture",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 106,
+    "title": "Bastion Hosts and Jump-Host Architecture",
+    "what": "Understand the bastion (jump) host pattern: a single hardened, monitored entry point through which all administrative access to a protected network must pass. Use SSH ProxyJump to work with it correctly.",
+    "why": "Exposing SSH on every server multiplies attack surface and scatters your audit trail. A bastion concentrates remote access into one heavily-hardened, heavily-monitored chokepoint - shrinking exposure and centralising accountability. It is one of the most common and important secure-access patterns in real infrastructure.",
+    "when": "Designing administrative access to any protected network. Reducing the SSH attack surface of an estate. Centralising access logging. Architecting cloud VPC access. Reviewing whether an environment's remote access is sound.",
+    "core_principle": "One Hardened Door - Many doors are many risks and a scattered audit trail. One hardened, monitored chokepoint shrinks exposure and concentrates accountability.",
+    "career_relevance": {
+      "cloud_security": "Bastion hosts (and their managed equivalents) are the standard pattern for reaching private cloud resources - core, everyday cloud architecture.",
+      "security_engineer": "Designing and auditing bastion architecture is recurring work; recognising a weak access design is a key skill.",
+      "devsecops": "Operator and pipeline access through bastions is codified into infrastructure - understanding the pattern is essential."
+    },
+    "instruction": "Understand and practice the bastion pattern (conceptual + ProxyJump mechanics):\n1. Understand the architecture: external users -> SSH to BASTION only -> from there reach internal hosts. Internal hosts accept SSH ONLY from the bastion, never from the internet.\n2. Why it works: the internet-facing SSH attack surface shrinks from N servers to 1; that 1 is hardened intensely and monitored heavily; ALL access flows through one auditable point\n3. The WRONG way to use a bastion - chaining manual SSH sessions: `ssh bastion` then from there `ssh internalhost`. This works but agent-forwarding it is risky and it is clumsy.\n4. The RIGHT way - ProxyJump (-J), which tunnels through the bastion transparently without landing a session on it: `ssh -J bastionhost internalhost` (demo locally: `ssh -J localhost localhost` routes through the local SSH server as if it were a bastion)\n5. Make it permanent in client config - view how it would look: a `~/.ssh/config` Host block for the internal host with `ProxyJump bastionhost`\n6. The bastion itself must be hardened to the maximum: key-only auth, no root login, minimal services, full logging, often MFA - everything from Phase 2's SSH hardening, applied intensely\n7. Inspect your SSH config for any existing jump setup: `grep -iE 'ProxyJump|ProxyCommand' ~/.ssh/config 2>/dev/null || echo 'no jump host configured'`\n8. Reflect: ProxyJump is preferred over agent forwarding because the bastion never holds your credentials and never has a session you could be hijacked from",
+    "command_hint": "ssh -J localhost localhost 'echo reached internal host via jump' 2>/dev/null || echo 'needs SSH server running to demo'",
+    "filesystem_paths": [
+      {
+        "path": "~/.ssh/config",
+        "purpose": "Client config where ProxyJump makes bastion routing transparent and permanent",
+        "security_significance": "A correct ProxyJump setup here enforces that internal hosts are always reached via the bastion - the access design in code",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "On the bastion, this must be hardened to the maximum; on internal hosts, it should restrict SSH to the bastion's address",
+        "security_significance": "The bastion's sshd_config is the single most security-critical config in the access design",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A bastion shrinks internet-facing SSH from N servers to 1 - a dramatic attack-surface reduction",
+      "All access flowing through one point means one complete, central audit trail instead of scattered logs",
+      "The bastion is a high-value target precisely because everything flows through it - it must be the most hardened host in the estate",
+      "ProxyJump is safer than agent forwarding or chained sessions - the bastion never holds your credentials and you never have a hijackable session on it",
+      "Internal hosts must restrict SSH to the bastion's address - otherwise the bastion is a suggestion, not a control",
+      "A compromised, poorly-hardened bastion is catastrophic - it is the key to the whole network"
+    ],
+    "common_mistakes": [
+      "Building a bastion but leaving SSH also directly exposed on internal hosts - the bastion becomes optional",
+      "Under-hardening the bastion itself - it must be the MOST hardened host, not just another one",
+      "Using chained manual SSH or agent forwarding instead of ProxyJump (credential exposure, hijack risk)",
+      "Not monitoring the bastion intensely - the one host where all access is visible should be the most watched",
+      "Treating the bastion as set-and-forget rather than the critical control it is"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-17 / SC-7: Remote Access / Boundary Protection",
+      "CIS Benchmark: jump host and remote access architecture guidance",
+      "NIST 800-207: Zero Trust Architecture - controlled, monitored access points",
+      "Cloud provider well-architected frameworks: bastion/jump-host as standard secure-access pattern"
+    ],
+    "verification_command": "grep -ciE 'ProxyJump|ProxyCommand' ~/.ssh/config 2>/dev/null || echo 0",
+    "expected_output": "Count of jump-host entries in your SSH config (0 if none configured - the demo uses the -J flag directly)",
+    "hints": [
+      "The pattern: one hardened, monitored bastion; internal hosts accept SSH only from it",
+      "ProxyJump (-J) is the right mechanism - transparent routing, no session or credentials left on the bastion",
+      "The bastion must be the MOST hardened host in the estate - it is the key to everything behind it",
+      "A bastion is only a control if internal hosts actually restrict SSH to the bastion's address"
+    ],
+    "next_steps": [
+      "Task 107: Port knocking and access obscurity techniques",
+      "Task 110: VPN concepts and encrypted transport",
+      "Task 112: Medium review - secure remote access"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 15,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["netsec_105"],
+    "wsl_compatible": true,
+    "wsl_notes": "ProxyJump (ssh -J) can be demonstrated in WSL2 against localhost if an SSH server is running, treating the local host as a stand-in bastion. True multi-host bastion architecture needs real hosts or a cloud environment, but the pattern, the ProxyJump mechanics, and the hardening requirements transfer directly - and this is a pattern you will use constantly in cloud roles."
+  },
+  {
+    "task_id": "netsec_107",
+    "concept_id": "access_obscurity",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 107,
+    "title": "Port Knocking and Access Obscurity Techniques",
+    "what": "Understand port knocking and related access-obscurity techniques: hiding a service behind a secret sequence of connection attempts, and the broader question of where obscurity helps and where it is a dangerous substitute for real security.",
+    "why": "Obscurity techniques like port knocking can genuinely reduce automated-attack noise and add a layer - but they are frequently misunderstood as security in themselves. Understanding both the legitimate value and the limits is what lets you use obscurity correctly: as a thin extra layer, never as the actual control.",
+    "when": "Reducing automated-scan noise against a service. Adding a thin extra layer in defense in depth. Evaluating a system that relies on obscurity. Explaining to others why 'we changed the SSH port' is not a security strategy. Reviewing access-control design critically.",
+    "core_principle": "Obscurity Is a Layer, Never the Wall - Hiding a service can reduce noise and add a thin layer, but security must not depend on the secret staying secret. Real controls underneath, obscurity on top - never the reverse.",
+    "career_relevance": {
+      "cloud_security": "Evaluating whether a cloud setup leans on obscurity instead of real controls (security groups, IAM, MFA) is a common, important critical-review skill.",
+      "security_engineer": "Distinguishing genuine defense in depth from security theatre is core security judgement, frequently tested in interviews.",
+      "devsecops": "Recognising when a pipeline or deployment relies on obscurity rather than enforced controls is key DevSecOps review judgement."
+    },
+    "instruction": "Explore access obscurity critically (conceptual + inspection):\n1. Understand port knocking: a service's port stays firewalled-closed until the client sends a specific, secret sequence of connection attempts to other ports; a daemon watching the firewall logs then opens the port for that source IP\n2. Check if a knock daemon is present: `which knockd 2>/dev/null || echo 'knockd not installed - concept still applies'`\n3. If knockd config exists, inspect it conceptually: `cat /etc/knockd.conf 2>/dev/null | grep -vE '^#|^$' | head -15` (shows the sequence and the firewall command it triggers)\n4. Understand related obscurity techniques: changing SSH from port 22 to a high port; Single Packet Authorization (SPA, a cryptographic evolution of port knocking); hiding service banners\n5. Reason about the VALUE: obscurity genuinely cuts the volume of automated scans and untargeted attacks - less noise, smaller log volume, fewer opportunistic hits\n6. Reason about the LIMITS, honestly: a determined attacker who watches traffic sees the knock sequence; a port scan finds the moved SSH port; obscurity buys time and quiet, not actual protection\n7. The correct mental model: obscurity is acceptable ONLY as a thin layer ON TOP OF real controls (key-only auth, firewall, MFA, fail2ban) - never as a substitute for any of them\n8. Reflect: if a system's security would collapse the moment the 'secret' (port, knock sequence) were known, that is not security - that is security theatre"
+,
+    "command_hint": "which knockd 2>/dev/null; sudo grep -i 'Port ' /etc/ssh/sshd_config 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/knockd.conf",
+        "purpose": "Port-knocking daemon configuration - the knock sequence and the firewall action it triggers",
+        "security_significance": "Defines the 'secret' sequence; anyone who can read it or observe the traffic knows it - illustrating obscurity's core limit",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Where the SSH Port directive is set if obscurity-via-port-change is used",
+        "security_significance": "Changing the port reduces scan noise but is trivially defeated by a port scan - obscurity, not security",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Port knocking and similar techniques genuinely reduce automated-scan noise and untargeted attack volume",
+      "Obscurity is defeated by traffic observation (the knock sequence is visible) or scanning (the moved port is found) - it buys quiet and time, not protection",
+      "Security that depends on a secret port or sequence staying secret is fragile - it collapses the moment the secret is known",
+      "The correct use is a thin layer on top of real controls - key-only auth, firewall, MFA - never as a replacement for them",
+      "Single Packet Authorization (SPA) is a cryptographic improvement on knocking, but the principle stands: it supplements real auth, it does not replace it",
+      "Mistaking obscurity for security - 'we moved the SSH port, we are fine' - is a common and dangerous error"
+    ],
+    "common_mistakes": [
+      "Treating a moved SSH port or a knock sequence as actual security rather than noise reduction",
+      "Skipping real controls (key auth, MFA, firewall) because an obscurity layer is in place",
+      "Forgetting that anyone observing traffic can capture a knock sequence",
+      "Not recognising obscurity-as-security in someone else's design and signing off on it",
+      "Dismissing obscurity entirely - it does have legitimate value as a thin supplementary layer; the error is over-relying on it"
+    ],
+    "industry_standards": [
+      "Kerckhoffs's principle: a system should be secure even if everything about it except the key is public knowledge",
+      "NIST 800-123: security should not rely on obscurity of design or implementation",
+      "NIST 800-53 SC-30: Concealment and Misdirection (obscurity as a supplementary control, not a primary one)",
+      "OWASP: 'security through obscurity' is listed as an anti-pattern when used as a primary control"
+    ],
+    "verification_command": "sudo grep -ic '^Port ' /etc/ssh/sshd_config 2>/dev/null || echo 0",
+    "expected_output": "Count of explicit Port directives in sshd_config (often 0 - the default port 22 is implicit)",
+    "hints": [
+      "Obscurity reduces noise and adds a thin layer - it never replaces real controls",
+      "Anyone watching traffic captures a knock sequence; any port scan finds a moved port",
+      "Kerckhoffs's principle: assume the design is public; security must rest on the key, not the secret",
+      "The test for security theatre: would it collapse the moment the 'secret' were known?"
+    ],
+    "next_steps": [
+      "Task 108: Short review - network access control techniques",
+      "Task 110: VPN concepts and encrypted transport",
+      "Task 112: Medium review - secure remote access"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["netsec_103", "netsec_106"],
+    "wsl_compatible": true,
+    "wsl_notes": "The concepts and config inspection work in WSL2; knockd can be installed to explore its configuration. Port knocking has limited practical effect behind WSL's NAT, but the critical-thinking skill - distinguishing obscurity from security - is the real lesson and transfers directly to evaluating real systems and cloud designs."
+  },
+  {
+    "task_id": "netsec_108",
+    "concept_id": "ssh_tunnelling",
+    "phase": 3,
+    "domain": "Network Security",
+    "sequence_number": 108,
+    "title": "Short Review: Network Access Control Techniques",
+    "what": "A focused review of the network access control techniques from Phase 3's second half so far - SSH tunnelling, bastion architecture, and access obscurity - through rapid recall and a small design exercise.",
+    "why": "These access-control techniques interlock: bastions use SSH forwarding, obscurity layers on top of both. A quick review while they are fresh consolidates them into a coherent toolkit before VPNs and the Phase 3 capstone build further on them.",
+    "when": "Consolidating access-control knowledge mid-Phase-3. Refreshing secure-access design before an interview. Quick self-check before the VPN and capstone tasks.",
+    "core_principle": "Consolidate the Access Toolkit - Secure remote access is built by combining techniques correctly. A quick review confirms each is understood before they are combined.",
+    "career_relevance": {
+      "cloud_security": "Secure remote access design - bastions, tunnelling, knowing where obscurity fits - is everyday cloud architecture work.",
+      "security_engineer": "Fluent recall of access-control techniques and their correct combination is core, interview-tested competence.",
+      "devsecops": "Designing and codifying secure operator access relies on this exact toolkit being well understood."
+    },
+    "instruction": "Rapid access-control consolidation - answer each, then verify or reason:\n1. Q: The three SSH forwarding types and what each does? (Answer: -L local brings remote service to a local port; -R remote exposes a local service remotely; -D dynamic SOCKS proxy)\n2. Q: Which forwarding direction do attackers typically abuse for reverse access, and why? (Answer: -R remote forwarding - it creates an inbound path into a network)\n3. Q: What is the bastion host pattern in one sentence? (Answer: a single hardened, monitored entry point through which all administrative access must pass)\n4. Q: Why is ProxyJump preferred over chained SSH sessions or agent forwarding? (Answer: the bastion never holds your credentials and you never have a hijackable session on it)\n5. Q: For a bastion to actually be a control, what must internal hosts do? (Answer: restrict SSH to accept connections only from the bastion's address)\n6. Q: Does port knocking provide security? Explain. (Answer: no - it reduces scan noise and adds a thin layer, but is defeated by traffic observation or scanning; it must sit on top of real controls)\n7. Q: State Kerckhoffs's principle. (Answer: a system should remain secure even if everything about it except the key is public)\n8. Demo check - confirm you can open and close a tunnel: `ssh -L 8088:localhost:22 -N -f localhost 2>/dev/null && ss -tln | grep -c 8088 && pkill -f 'ssh -L 8088'` (expect 1, then the tunnel is cleaned up)\n\n**Mini design exercise:** in 3-4 sentences, design secure admin access for a small protected network - which techniques would you combine, in what role, and what would the real controls be (not the obscurity layer)?\n\n**Self-score:** how many of the 7 questions could you answer confidently without looking back? Under 6 - revisit the relevant task.",
+    "command_hint": "ssh -L 8088:localhost:22 -N -f localhost 2>/dev/null && ss -tln | grep -c 8088 && pkill -f 'ssh -L 8088'",
+    "filesystem_paths": [
+      {
+        "path": "~/.ssh/config",
+        "purpose": "Where ProxyJump and forwarding definitions live - recall checkpoint",
+        "security_significance": "The client-side access design in code - core secure-access knowledge",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Server-side forwarding and access controls - recall checkpoint",
+        "security_significance": "Where forwarding is permitted/denied and where the bastion is hardened",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "SSH forwarding, bastions, and obscurity interlock - they are designed to be combined, correctly",
+      "Remote forwarding (-R) is the attacker-favoured direction - it creates inbound paths",
+      "A bastion is only a control if internal hosts actually restrict SSH to it",
+      "ProxyJump keeps credentials off the bastion and leaves no hijackable session - the right mechanism",
+      "Obscurity is always a thin top layer - the real controls underneath are what actually secure access"
+    ],
+    "common_mistakes": [
+      "Skipping consolidation and fumbling the technique combination later",
+      "Confusing -L and -R direction under pressure",
+      "Designing the mini exercise around obscurity instead of real controls",
+      "Not self-scoring honestly and revisiting weak spots before the VPN and capstone tasks"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-17: Remote Access",
+      "MITRE ATT&CK T1572 / T1090: Protocol Tunneling / Proxy",
+      "Kerckhoffs's principle; NIST 800-207: Zero Trust Architecture"
+    ],
+    "verification_command": "grep -ciE 'ProxyJump|Host ' ~/.ssh/config 2>/dev/null || echo 0",
+    "expected_output": "Count of Host/ProxyJump entries in your SSH config - or 0 if none, which is fine for the recall check",
+    "hints": [
+      "-L brings remote-to-you, -R exposes you-to-remote (attacker-favoured), -D is a SOCKS proxy",
+      "A bastion only works if internal hosts restrict SSH to it AND the bastion itself is maximally hardened",
+      "Build the design exercise on real controls; obscurity is only the thin top layer",
+      "6+/7 confident answers means you are ready for VPNs and the capstone"
+    ],
+    "next_steps": [
+      "Task 109: Network Address Translation and its security role",
+      "Task 110: VPN concepts and encrypted transport",
+      "Task 112: Medium review - secure remote access"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["netsec_105", "netsec_106", "netsec_107"],
+    "wsl_compatible": true,
+    "wsl_notes": "The recall checks and the tunnel demo work in WSL2 with an SSH server running. The design exercise is purely conceptual. Everything reviewed here transfers directly to real secure-access design in server and cloud environments."
+  }
+]

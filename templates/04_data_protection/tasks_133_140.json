@@ -1,0 +1,603 @@
+[
+  {
+    "task_id": "dataprot_133",
+    "concept_id": "encryption_in_transit",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 133,
+    "title": "Long Review: Data Protection in Depth",
+    "what": "A comprehensive, well-spaced review of the entire Phase 4 toolkit — symmetric and asymmetric encryption, hashing, signatures, HMAC, GPG, TLS/PKI, password hashing, LUKS, and secrets management — synthesised into a single data-protection-in-depth assessment.",
+    "why": "This is the long-interval synthesis of data protection: the primitives and applied techniques were learned across tasks 117–132, reviewed in pieces, and must now combine into one coherent picture. Being able to reason about a complete data-protection strategy — not just individual mechanisms — is exactly the capability a security engineer or cloud security engineer is expected to demonstrate.",
+    "when": "Comprehensive data protection assessments. Pre-deployment security sign-off on a system handling sensitive data. Senior interview practicals ('walk me through this system's data protection'). Producing a data-protection posture report. Designing a layered encryption strategy.",
+    "core_principle": "Map the Data, Match the Control — Data protection is not about picking one mechanism; it is about mapping where data lives and moves, and matching the right control to each state and path. The weakest unprotected moment defines the real posture.",
+    "career_relevance": {
+      "cloud_security": "Cloud data protection (S3 SSE, EBS encryption, TLS, KMS, Secrets Manager) is this exact layered model at cloud scale. This review is the foundation for designing and assessing it.",
+      "security_engineer": "A data-protection assessment is a defining security-engineering deliverable. Doing it holistically and well-spaced from initial learning is interview-grade mastery.",
+      "devsecops": "Data protection is codified across infrastructure and pipelines — a holistic review verifies the whole layered stack is coherent."
+    },
+    "instruction": "Produce a complete data-protection-in-depth assessment. Work the layers, then synthesise.\n\n**LAYER 1 — Cryptographic foundation (are the right primitives in use?):**\n1. Encryption algorithm check: `openssl enc -list 2>/dev/null | grep -c 'aes'`\n2. Hash function check: `echo 'test' | sha256sum | awk '{print length($1)}'` (expect 64 = SHA-256)\n3. TLS available: `echo | openssl s_client -connect google.com:443 2>/dev/null | grep -E 'Protocol|Cipher'`\n\n**LAYER 2 — Data in transit:**\n4. SSH cipher configuration: `sudo grep -iE '^Ciphers|^MACs|^KexAlgorithms' /etc/ssh/sshd_config 2>/dev/null || echo 'SSH using defaults'`\n5. Plaintext services exposed?: `ss -tln | grep -E ':21 |:23 |:80 |:110 '`\n6. Local HTTPS services TLS posture: `echo | openssl s_client -connect localhost:443 2>/dev/null | grep -E 'Protocol|Cipher' || echo 'no local HTTPS'`\n\n**LAYER 3 — Data at rest:**\n7. Volume encryption: `sudo dmsetup ls --target crypt 2>/dev/null || echo 'no dm-crypt volumes open'`\n8. Password hashing algorithm: `grep ENCRYPT_METHOD /etc/login.defs && sudo grep -oP '\\$[0-9a-z]+' /etc/shadow 2>/dev/null | sort | uniq -c`\n9. Sensitive config file permissions: `find /etc -type f -perm -004 -name '*.conf' 2>/dev/null | wc -l`\n\n**LAYER 4 — Secrets and keys:**\n10. Secrets on disk: `find ~ /etc -name '.env' -o -name '*.env' -o -name 'credentials' 2>/dev/null | grep -v proc | head -5`\n11. GPG keyring present: `gpg --list-keys 2>/dev/null | grep -c pub || echo 0`\n12. SSH key permissions correct: `ls -la ~/.ssh/*.pub ~/.ssh/id_* 2>/dev/null | head -5`\n\n**SYNTHESISE — the deliverable (write 6–7 sentences):**\n- Rate the overall data-protection posture (strong / adequate / weak)\n- Identify the weakest unprotected state (transit gap, at-rest gap, secrets gap)\n- Trace a concrete scenario: sensitive data enters the system — is it encrypted in transit, properly hashed/encrypted at rest, and are its keys/credentials protected? Where does protection break down?\n- List the top 3 improvements in priority order\n- Note one thing the data protection does well\n\nThis is the report you hand to a manager or present in an interview.",
+    "command_hint": "grep ENCRYPT_METHOD /etc/login.defs && ss -tln | grep -E ':21 |:23 |:80 ' && sudo dmsetup ls --target crypt 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssl/certs/ca-certificates.crt",
+        "purpose": "System TLS trust store — the foundation of in-transit trust",
+        "security_significance": "Every CA here is unconditionally trusted; the transit layer is only as strong as this store's integrity",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "At-rest password hash store — the credential protection layer",
+        "security_significance": "Algorithm prefix reveals whether at-rest password protection is adequate",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/crypttab",
+        "purpose": "Boot-time volume encryption configuration",
+        "security_significance": "Presence or absence defines whether the at-rest volume layer exists",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/",
+        "purpose": "SSH key material — the secure-transit credential store",
+        "security_significance": "Permissions and passphrase protection define the key material's security",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Data protection is a lifecycle question: is the data protected at every state (transit, rest, use)?",
+      "The weakest unprotected moment defines the real posture — a strong TLS channel delivering data to an unencrypted database is a half-measure",
+      "Plaintext services (:21 FTP, :23 Telnet, :80 HTTP) carrying sensitive data are critical transit-protection failures",
+      "An insecure password hash ($1$=MD5) is an at-rest failure that is exploitable the moment the shadow file is stolen",
+      "Secrets on disk defeat every other protection layer — an attacker who finds the key can decrypt everything"
+    ],
+    "common_mistakes": [
+      "Assessing one layer (e.g. TLS) without checking the others",
+      "Not tracing a concrete data scenario through all three states",
+      "Assuming strong primitives are in use without verifying configuration",
+      "Treating secrets management as optional rather than foundational",
+      "Not delivering a prioritised fix list — the fixes are the deliverable, not just the findings"
+    ],
+    "industry_standards": [
+      "NIST 800-53 SC-8 / SC-28 / SC-12: Transmission confidentiality / At-rest protection / Key management",
+      "PCI-DSS Requirements 3 and 4: Stored data and transmission protection",
+      "ISO 27001 A.10.1: Cryptographic controls",
+      "GDPR Article 32: Appropriate technical measures including encryption"
+    ],
+    "verification_command": "echo \"Transit: $(ss -tln | grep -cE ':21 |:23 ') plaintext svcs | AtRest hash: $(grep ENCRYPT_METHOD /etc/login.defs | awk '{print $2}') | Secrets: $(find ~ -name '.env' 2>/dev/null | wc -l) .env files\"",
+    "expected_output": "A one-line snapshot across three protection layers — a quick health indicator for the assessment",
+    "hints": [
+      "Four layers: cryptographic primitives, data in transit, data at rest, secrets and keys",
+      "Trace ONE concrete scenario through all three data states — that reveals the real gap",
+      "Plaintext services carrying sensitive data are always critical findings",
+      "The synthesis — posture rating, weakest state, scenario trace, prioritised fixes, one strength — is the deliverable"
+    ],
+    "next_steps": [
+      "Task 134: SSH cipher hardening",
+      "Task 135: Key management and rotation",
+      "Task 136: Short review — Phase 4 concepts consolidation"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 22,
+    "exposure_type": "long_review",
+    "prerequisites": ["dataprot_128", "dataprot_131", "dataprot_132"],
+    "wsl_compatible": true,
+    "wsl_notes": "All assessment commands run in WSL2. Some layers (dm-crypt, local HTTPS) may show nothing — note that as absent protection rather than a WSL limitation. The synthesis skill and the scenario-tracing methodology transfer directly to production and cloud assessments."
+  },
+  {
+    "task_id": "dataprot_134",
+    "concept_id": "tls_fundamentals",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 134,
+    "title": "SSH Cipher Hardening",
+    "what": "Harden SSH's cryptographic configuration: restrict accepted ciphers, key-exchange algorithms, and MACs to modern, strong options; remove weak legacy algorithms. Verify the result.",
+    "why": "Default SSH configuration accepts a broad range of algorithms for compatibility — including some weaker ones. Restricting to strong algorithms removes the fallback to weak ciphers that an active attacker could force through downgrade. It is also a CIS benchmark requirement and a common audit finding.",
+    "when": "Hardening any SSH server. Meeting CIS benchmark requirements. After an audit finds weak SSH algorithms. Building a secure baseline. Pre-deployment hardening of any internet-facing host.",
+    "core_principle": "Explicit Algorithm Allowlist — Accept only the algorithms you have evaluated and approved. Implicit compatibility is a backdoor for downgrade attacks.",
+    "career_relevance": {
+      "cloud_security": "Cloud bastion host hardening always includes SSH cipher restriction. Knowing the strong algorithm list is expected.",
+      "security_engineer": "SSH algorithm audits are a standard CIS checklist item. Knowing which algorithms are weak and why is core competence.",
+      "devsecops": "SSH hardening is codified into golden images. Writing the correct Ciphers/MACs/KexAlgorithms lines is a standard DevSecOps task."
+    },
+    "instruction": "Harden SSH algorithm configuration (READ current state, understand what to change, apply carefully):\n1. View current algorithm configuration: `sudo sshd -T 2>/dev/null | grep -iE 'ciphers|macs|kexalgorithms'`\n2. Understand the categories:\n   - Ciphers: symmetric ciphers for bulk data (prefer chacha20-poly1305, aes256-gcm)\n   - MACs: message authentication codes (prefer hmac-sha2-256-etm, hmac-sha2-512-etm — ETM = encrypt-then-MAC)\n   - KexAlgorithms: key exchange (prefer curve25519-sha256, diffie-hellman-group14-sha256 and above)\n3. Check for weak algorithms you want to remove: `sudo sshd -T 2>/dev/null | grep -iE 'ciphers' | grep -iE 'arcfour|blowfish|cast|3des|rc4|cbc'`\n4. View a hardened sshd_config snippet (do not apply unless you have a tested recovery path):\n```\n# Hardened SSH algorithms (CIS benchmark)\nCiphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr\nMACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256\nKexAlgorithms curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,ecdh-sha2-nistp521,ecdh-sha2-nistp384,ecdh-sha2-nistp256\n```\n5. Validate syntax before any real change: `sudo sshd -t && echo 'syntax OK'`\n6. Understand why ETM matters: Encrypt-then-MAC (ETM) variants authenticate the ciphertext, not the plaintext — this prevents certain padding-oracle attacks\n7. Reflect: client compatibility may require keeping some broader support; balance security against operational needs",
+    "command_hint": "sudo sshd -T 2>/dev/null | grep -iE 'ciphers|macs|kexalgorithms'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Where Ciphers, MACs, and KexAlgorithms are configured",
+        "security_significance": "Explicit algorithm lists here override the broad defaults and prevent downgrade attacks",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config.d/",
+        "purpose": "Drop-in overrides — cipher hardening can be placed here",
+        "security_significance": "A clean way to add algorithm restrictions without modifying the main config",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Weak ciphers (arcfour/RC4, 3DES, CBC-mode without ETM) in the accepted list allow downgrade attacks",
+      "CBC mode without ETM is vulnerable to certain padding-oracle attacks — use CTR or GCM modes, or ETM variants",
+      "Key exchange algorithms weaker than 2048-bit DH may be vulnerable to Logjam-style attacks",
+      "Algorithm hardening is complementary to other SSH hardening (PermitRootLogin no, key auth only) — both are needed",
+      "Always validate with sshd -t and keep an existing session open when changing SSH config"
+    ],
+    "common_mistakes": [
+      "Applying algorithm restrictions without testing client compatibility (locks out legitimate users)",
+      "Forgetting to validate syntax with sshd -t before restarting",
+      "Adding hardened Ciphers lines without realising a drop-in override may already be setting them",
+      "Restricting algorithms so aggressively that automation or legacy clients cannot connect",
+      "Not understanding why ETM matters — and therefore not knowing which MAC variants to prefer"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.1.x: SSH server algorithm configuration",
+      "NIST SP 800-52: Guidelines for TLS Implementations (same cipher reasoning applies to SSH)",
+      "BSI TR-02102-4: SSH cryptographic recommendations",
+      "NIST 800-53 SC-8: Transmission Confidentiality and Integrity"
+    ],
+    "verification_command": "sudo sshd -T 2>/dev/null | grep -i ciphers | grep -ic 'chacha20\\|gcm'",
+    "expected_output": "1 or more — confirming modern AEAD ciphers are in the accepted list",
+    "hints": [
+      "Three lines to configure: Ciphers, MACs, KexAlgorithms — each needs explicit allowlisting",
+      "Prefer: chacha20-poly1305 and aes*-gcm ciphers; hmac-sha2-*-etm MACs; curve25519 KexAlgorithms",
+      "ETM (Encrypt-then-MAC) variants of MACs are stronger — prefer them over non-ETM",
+      "Always sshd -t before any config change, and keep an existing session as a safety net"
+    ],
+    "next_steps": [
+      "Task 135: Key management and rotation",
+      "Task 136: Short review — Phase 4 concepts consolidation",
+      "Task 140: Phase 4 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["dataprot_123", "iam_055", "iam_068"],
+    "wsl_compatible": true,
+    "wsl_notes": "sshd -T algorithm inspection works in WSL2 if openssh-server is installed. The concept and the hardened algorithm lines transfer directly to real servers. Apply changes on real servers cautiously — always keep an existing session open."
+  },
+  {
+    "task_id": "dataprot_135",
+    "concept_id": "key_management",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 135,
+    "title": "Key Management and Rotation",
+    "what": "Understand cryptographic key lifecycle management: generation, storage, distribution, rotation, and revocation. Apply key rotation to SSH host keys and GPG keys, and understand why rotation matters.",
+    "why": "A cryptographic system is only as secure as its key management. Keys that are never rotated remain exploitable after exposure. Keys stored insecurely are exposed. Keys without revocation mechanisms cannot be retired. Key management is where cryptographic theory meets operational security reality.",
+    "when": "Implementing a security baseline. After a suspected key compromise. Meeting compliance requirements for key rotation. Onboarding a new service. Auditing whether keys are managed with appropriate lifecycle controls.",
+    "core_principle": "Keys Have a Lifecycle — Generation, distribution, storage, rotation, and revocation are all security-critical steps. A key without lifecycle management is a liability, not just an asset.",
+    "career_relevance": {
+      "cloud_security": "AWS KMS, Azure Key Vault, and GCP Cloud KMS all implement key lifecycle management. Understanding the lifecycle principles makes every KMS service concrete.",
+      "security_engineer": "Key lifecycle assessment and rotation procedures are recurring security-engineering responsibilities.",
+      "devsecops": "Automated credential and key rotation in pipelines, and verifying that rotation actually works, is core DevSecOps practice."
+    },
+    "instruction": "Explore key lifecycle and rotation:\n1. Understand the five lifecycle stages: generate -> store -> distribute -> rotate -> revoke\n2. Check SSH host key ages (how long have they been in use?): `stat -c '%n %y' /etc/ssh/ssh_host_*_key 2>/dev/null`\n3. Understand SSH host key rotation (rarely done, but the process matters): `ls /etc/ssh/ssh_host_*` — rotating these keys will break known_hosts for all clients (they see a host-key-changed warning, which is the correct security signal)\n4. GPG key rotation — check expiry of your own keys: `gpg --list-keys 2>/dev/null | grep -E 'pub|expires'`\n5. Set/update GPG key expiry: `gpg --edit-key your@email` then `expire` then save — setting an expiry forces a rotation decision\n6. Check SSH client key ages: `stat -c '%n %y' ~/.ssh/id_* 2>/dev/null`\n7. Understand credential rotation principles:\n   - Rotate before suspected compromise (proactive), and immediately after confirmed exposure (reactive)\n   - Short-lived credentials (hours/days) are better than long-lived (months/years) — they expire their own risk\n   - Rotation must be tested to confirm new credentials work BEFORE revoking old ones\n8. Audit for keys with no expiry and no rotation history: `gpg --list-keys 2>/dev/null | grep -v expires || echo 'check for keys without expiry'`",
+    "command_hint": "stat -c '%n %y' /etc/ssh/ssh_host_*_key 2>/dev/null && gpg --list-keys 2>/dev/null | grep -E 'pub|expires'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/ssh_host_*_key",
+        "purpose": "SSH server host keys — rotated rarely but must be managed",
+        "security_significance": "A leaked host key enables server impersonation (MITM); age and storage security matter",
+        "is_critical": true
+      },
+      {
+        "path": "~/.gnupg/",
+        "purpose": "GPG keyring — personal key storage and lifecycle",
+        "security_significance": "GPG keys must have expiry dates and be rotated; a permanently valid key is a permanently live risk",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/",
+        "purpose": "SSH client key storage",
+        "security_significance": "Client keys must be rotated when potentially exposed; old keys lingering are unnecessary risk",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A key that is never rotated accumulates risk over its lifetime — the longer it is in use, the more exposure it may have had",
+      "Short-lived credentials reduce the window of exposure dramatically — a 1-hour token limits damage to 1 hour",
+      "Rotation without revocation of old keys leaves the exposure window open until the old key expires or is removed",
+      "Test new credentials work BEFORE revoking old ones — failed rotation with immediate revocation = outage",
+      "GPG keys without expiry dates never force a rotation decision — set expiry to enforce the lifecycle"
+    ],
+    "common_mistakes": [
+      "Never rotating keys because 'we have not had an incident'",
+      "Rotating keys without first testing the new credential works (causes outages)",
+      "Not revoking old keys after rotation (both old and new are live simultaneously)",
+      "GPG keys without expiry dates — they should always have one to force rotation decisions",
+      "Treating key rotation as a one-time event rather than a recurring lifecycle process"
+    ],
+    "industry_standards": [
+      "NIST SP 800-57: Recommendation for Key Management",
+      "NIST 800-53 SC-12: Cryptographic Key Establishment and Management",
+      "PCI-DSS 3.7: Cryptographic key management procedures",
+      "CIS Controls v8: Cryptographic key lifecycle management"
+    ],
+    "verification_command": "stat -c '%n modified:%y' /etc/ssh/ssh_host_ed25519_key 2>/dev/null || echo 'check SSH host key ages'",
+    "expected_output": "The SSH host key file path and its last modification date — the date indicates when it was last generated/rotated",
+    "hints": [
+      "Five stages: generate -> store -> distribute -> rotate -> revoke. All five must be managed.",
+      "Short-lived > long-lived: an expiring credential limits its own risk window",
+      "Always test new credentials before revoking old ones",
+      "GPG keys should have expiry dates set — it forces a rotation decision at the right time"
+    ],
+    "next_steps": [
+      "Task 136: Short review — Phase 4 concepts consolidation",
+      "Task 137: Medium review — applied cryptography",
+      "Task 140: Phase 4 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["dataprot_118", "dataprot_122", "iam_054"],
+    "wsl_compatible": true,
+    "wsl_notes": "SSH host key inspection and GPG key management work fully in WSL2. The key lifecycle principles transfer directly to any environment."
+  },
+  {
+    "task_id": "dataprot_136",
+    "concept_id": "symmetric_encryption",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 136,
+    "title": "Short Review: Phase 4 Concepts Consolidation",
+    "what": "A brisk, broad consolidation of Phase 4's concepts — cryptographic primitives, TLS/PKI, password hashing, LUKS, secrets management, and key lifecycle — through rapid-fire recall immediately before the capstone.",
+    "why": "Right before the capstone, a fast pass over the whole phase surfaces any concept that has not fully landed. It confirms the building blocks are solid before the capstone asks you to integrate them into a complete data-protection assessment.",
+    "when": "Immediately before the Phase 4 capstone. Pre-interview cryptography review. Quick self-assessment. Diagnosing which concept needs one more pass.",
+    "core_principle": "Consolidate Before You Integrate — A quick complete pass confirms all the pieces are in place before the capstone asks you to combine them.",
+    "career_relevance": {
+      "cloud_security": "Cryptographic literacy is tested in cloud security interviews — confident, correct recall across primitives, TLS, and key management is exactly what is assessed.",
+      "security_engineer": "Breadth of cryptographic knowledge is expected. Fluent recall confirms the depth that interviews and real work demand.",
+      "devsecops": "Fast, correct cryptographic reasoning keeps security from bottlenecking pipeline and infrastructure work."
+    },
+    "instruction": "Rapid consolidation — answer from memory, then verify:\n\n**Primitives:**\n1. Q: Symmetric vs asymmetric — which is used for bulk data and why? (symmetric — asymmetric is too slow) Verify: `openssl speed aes-256-cbc 2>/dev/null | tail -1 || echo 'openssl speed test'`\n2. Q: What does AEAD provide that CBC does not? (authentication + encryption combined — detects tampering)\n3. Q: SHA-256 vs SHA-1 — which for security use and why? (SHA-256 — SHA-1 has known collision vulnerabilities) Verify: `echo test | sha256sum | awk '{print length($1)}'`\n4. Q: Signature vs HMAC — what is the key difference? (signature = asymmetric, verifiable by anyone with public key; HMAC = shared secret, only keyholders can verify)\n\n**Applied cryptography:**\n5. Q: What does a TLS certificate prove? (that the public key belongs to the named entity, signed by a trusted CA) Verify: `echo | openssl s_client -connect google.com:443 2>/dev/null | openssl x509 -noout -subject 2>/dev/null`\n6. Q: Root CA vs intermediate CA vs end-entity cert — what is each one's role?\n7. Q: What does LUKS encrypt and what does it NOT protect? (volume at rest; NOT data in memory or in transit)\n8. Q: Correct algorithm for password storage and why? (bcrypt/Argon2/yescrypt — slow, salted KDF; NOT plain SHA-256)\n\n**Operations:**\n9. Q: Three anti-patterns for secrets? (hardcoded, in git, in env vars / world-readable files)\n10. Q: Five stages of key lifecycle? (generate, store, distribute, rotate, revoke)\n11. Q: SSH cipher hardening — three lines to configure? (Ciphers, MACs, KexAlgorithms) Verify: `sudo sshd -T 2>/dev/null | grep -iE 'ciphers|macs' | head -2`\n\nSelf-score: 11 questions; under 9 confident answers — revisit those tasks before the capstone.",
+    "command_hint": "echo test | sha256sum | awk '{print length($1)}' && echo | openssl s_client -connect google.com:443 2>/dev/null | openssl x509 -noout -subject 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Password hashing algorithm — consolidation checkpoint",
+        "security_significance": "ENCRYPT_METHOD must not be MD5 — the most common at-rest hashing finding",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssl/certs/ca-certificates.crt",
+        "purpose": "System TLS trust store — PKI consolidation checkpoint",
+        "security_significance": "The ground truth of system-wide TLS trust; every CA here is unconditionally trusted",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "AEAD (GCM) provides both confidentiality and integrity; CBC provides only confidentiality",
+      "A certificate proves key ownership, signed by a trusted CA — trust the signature only if you trust the CA",
+      "LUKS protects data at rest only; data in memory is always unprotected",
+      "Password anti-pattern: fast, unsalted hash. Correct pattern: slow, salted KDF",
+      "Secrets in git are permanent — even after deletion, the history retains them"
+    ],
+    "common_mistakes": [
+      "Confident-sounding but wrong answers — verify against the commands",
+      "Skipping the self-score and missing the gap before the capstone",
+      "Confusing signature (asymmetric, non-repudiation) with HMAC (symmetric, no non-repudiation)",
+      "Treating LUKS as protecting data in transit or in memory (it does not)"
+    ],
+    "industry_standards": [
+      "NIST SP 800-38D: GCM (AEAD mode)",
+      "NIST SP 800-63B: Password KDF requirements",
+      "NIST SP 800-57: Key management lifecycle",
+      "CAB Forum Baseline Requirements: certificate trust chain"
+    ],
+    "verification_command": "grep ENCRYPT_METHOD /etc/login.defs | grep -v '#'",
+    "expected_output": "ENCRYPT_METHOD SHA512 or yescrypt (not MD5 or DES)",
+    "hints": [
+      "Be honest with the self-score — a gap found now is fixed in minutes; a gap found in the capstone costs time",
+      "Key distinctions: AEAD vs CBC, signature vs HMAC, transit vs rest vs in-use, fast hash vs KDF",
+      "The capstone will ask you to apply these across a real system — conceptual clarity now makes it fast",
+      "Under 9/11 confident answers — target the specific task for a quick re-read before task 140"
+    ],
+    "next_steps": [
+      "Task 137: Medium review — applied cryptography on a live system",
+      "Task 138: Short review — data protection controls map",
+      "Task 140: Phase 4 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "short_review",
+    "prerequisites": ["dataprot_127", "dataprot_128", "dataprot_131", "dataprot_133", "dataprot_135"],
+    "wsl_compatible": true,
+    "wsl_notes": "All verification commands work in WSL2. This is a conceptual consolidation — the knowledge is the point."
+  },
+  {
+    "task_id": "dataprot_137",
+    "concept_id": "tls_fundamentals",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 137,
+    "title": "Medium Review: Applied Cryptography on a Live System",
+    "what": "Review applied cryptography by running a structured inspection of a live system's cryptographic posture: TLS connections, certificate chain, SSH algorithm configuration, password hashing, and key material security.",
+    "why": "Applied cryptography is the translation of primitives into real configuration. Reviewing it as an integrated inspection, well-spaced from first learning, confirms the ability to assess a real system's cryptographic posture — which is exactly what security audits and interviews demand.",
+    "when": "Cryptographic posture audits. Pre-deployment security sign-off. Interview practicals on encryption configuration. Responding to a cryptographic finding. Validating a hardened baseline.",
+    "core_principle": "Inspect the Actual Configuration — Cryptographic security is defined by what is actually configured and in use, not by what should be. Inspect the live state, not the intended state.",
+    "career_relevance": {
+      "cloud_security": "Inspecting the actual TLS policy, cipher suite, and certificate on a cloud load balancer or service is daily cloud security work. This review is that skill.",
+      "security_engineer": "Cryptographic configuration assessment is a recurring deliverable. Doing it systematically across all layers is the expected expertise.",
+      "devsecops": "Validating cryptographic configuration in deployed services is a standard pipeline security check."
+    },
+    "instruction": "Integrated cryptographic posture inspection:\n\n**TLS and certificates:**\n1. Inspect an external TLS connection: `echo | openssl s_client -connect github.com:443 2>/dev/null | openssl x509 -noout -subject -dates -issuer 2>/dev/null`\n2. Check TLS version and cipher: `echo | openssl s_client -connect github.com:443 2>/dev/null | grep -E 'Protocol|Cipher'`\n3. Verify TLS 1.1 is rejected: `echo | openssl s_client -connect github.com:443 -tls1_1 2>&1 | grep -iE 'error|alert' | head -2`\n4. Check chain validity: `echo | openssl s_client -connect github.com:443 -verify_return_error 2>/dev/null | grep -E 'Verify'`\n\n**SSH cryptographic configuration:**\n5. Active SSH algorithms: `sudo sshd -T 2>/dev/null | grep -iE 'ciphers|macs|kexalgorithms'`\n6. Any weak algorithms in the list?: `sudo sshd -T 2>/dev/null | grep ciphers | grep -iE 'arcfour|blowfish|3des|rc4|cbc' || echo 'no obviously weak ciphers in Ciphers line'`\n\n**At-rest cryptographic controls:**\n7. Password hashing in use: `grep ENCRYPT_METHOD /etc/login.defs && sudo grep -oP '\\$[0-9a-z]+' /etc/shadow 2>/dev/null | sort | uniq -c`\n8. Any MD5 hashes ($1$) in shadow?: `sudo grep ':\\$1\\$' /etc/shadow 2>/dev/null | wc -l`\n\n**Key material security:**\n9. SSH key file permissions: `stat -c '%a %n' /etc/ssh/ssh_host_*_key ~/.ssh/id_* 2>/dev/null`\n10. GPG key expiry: `gpg --list-keys 2>/dev/null | grep -E 'pub|expires'`\n\n**Synthesise (4 sentences):** Rate the cryptographic posture, identify the weakest configuration, and give the top fix.",
+    "command_hint": "echo | openssl s_client -connect github.com:443 2>/dev/null | grep -E 'Protocol|Cipher' && grep ENCRYPT_METHOD /etc/login.defs",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "SSH algorithm configuration — the SSH cryptographic posture",
+        "security_significance": "Defines which algorithms are accepted; weak algorithms here enable downgrade attacks",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Password hash algorithm — at-rest credential protection",
+        "security_significance": "A $1$ prefix (MD5) is a critical at-rest cryptographic finding",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "TLS 1.0 / 1.1 accepted by a server is a transit cryptographic weakness enabling downgrade",
+      "MD5 password hashes ($1$) in shadow are crackable with trivial compute — a critical at-rest finding",
+      "SSH key files with permissions wider than 600 are accessible to unauthorised users",
+      "A valid certificate chain is a necessary but not sufficient condition — also check the cipher suite and TLS version",
+      "Weak SSH ciphers (arcfour, 3DES, CBC without ETM) enable downgrade or specific attacks"
+    ],
+    "common_mistakes": [
+      "Inspecting the TLS certificate but not the cipher suite and TLS version",
+      "Checking /etc/login.defs ENCRYPT_METHOD but not the actual hashes in shadow",
+      "Not checking SSH key file permissions",
+      "Not writing the synthesis — the posture rating and top fix are the deliverable"
+    ],
+    "industry_standards": [
+      "NIST SP 800-52: TLS Guidelines",
+      "CIS Benchmark Section 5.1: SSH algorithm configuration",
+      "NIST SP 800-63B: Password KDF requirements",
+      "NIST SP 800-57: Key management"
+    ],
+    "verification_command": "sudo grep -c ':\\$1\\$' /etc/shadow 2>/dev/null || echo 0",
+    "expected_output": "0 — no MD5 password hashes in shadow. Any non-zero count is a critical finding.",
+    "hints": [
+      "Inspect: TLS version + cipher + cert chain, SSH algorithm list, password hash prefix, key file permissions",
+      "Both the configured algorithm (login.defs) and existing hashes (shadow $id$) must be checked — they can differ",
+      "TLS 1.1 rejection is a positive signal; TLS 1.1 acceptance is a weakness",
+      "Synthesis: posture rating + weakest configuration + top fix"
+    ],
+    "next_steps": [
+      "Task 138: Short review — data protection controls map",
+      "Task 139: Short review — Phase 4 final consolidation",
+      "Task 140: Phase 4 capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "medium_review",
+    "prerequisites": ["dataprot_133", "dataprot_134", "dataprot_135", "dataprot_136"],
+    "wsl_compatible": true,
+    "wsl_notes": "TLS inspection connects to real external servers — works in WSL2 with internet access. SSH algorithm inspection needs openssh-server. The assessment methodology transfers directly."
+  },
+  {
+    "task_id": "dataprot_138",
+    "concept_id": "secrets_management",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 138,
+    "title": "Short Review: Data Protection Controls Map",
+    "what": "Build and validate a data-protection controls map: for each type of data (credentials, keys, bulk sensitive data, data in transit) identify the correct control, verify it is in place, and note any gaps.",
+    "why": "Data protection is applied correctly when you can map data types to controls fluently. This review forces that mapping skill — a gap in the map is a gap in protection. It is also the direct pre-work for the capstone, which will ask for exactly this kind of structured assessment.",
+    "when": "Data classification exercises. Pre-capstone warm-up. Interview questions about data protection strategy. Auditing whether the right control is applied to the right data. Designing protection for a new service.",
+    "core_principle": "Right Control for the Right Data — Not all data needs all controls, but each type of data has a correct minimum set of controls. Knowing the map is knowing the strategy.",
+    "career_relevance": {
+      "cloud_security": "Cloud data protection design is exactly this mapping exercise at scale. Knowing which AWS/Azure/GCP control applies to which data type is daily work.",
+      "security_engineer": "Data classification and control mapping is a recurring security-engineering deliverable.",
+      "devsecops": "Ensuring each type of data in a pipeline has the right protection is a core DevSecOps security task."
+    },
+    "instruction": "Build and verify the data-protection controls map:\n\n**Credentials (passwords, API keys, tokens):**\n- Control: slow salted KDF for storage; secrets manager for distribution; TLS for transit; short TTL where possible\n- Verify storage: `grep ENCRYPT_METHOD /etc/login.defs`\n- Verify no secrets on disk: `find ~ -name '.env' -o -name '*.env' 2>/dev/null | head -3`\n\n**Cryptographic keys (SSH, TLS, GPG private keys):**\n- Control: 600 permissions, passphrase-protected, backed up, rotation scheduled\n- Verify: `stat -c '%a %n' /etc/ssh/ssh_host_*_key ~/.ssh/id_* 2>/dev/null`\n\n**Bulk sensitive data at rest:**\n- Control: volume encryption (LUKS/dm-crypt) or file encryption (GPG/OpenSSL)\n- Verify: `sudo dmsetup ls --target crypt 2>/dev/null || echo 'no dm-crypt volumes'`\n\n**Data in transit:**\n- Control: TLS 1.2+ with strong ciphers; SSH with hardened algorithm list; no plaintext protocols\n- Verify: `ss -tln | grep -E ':21 |:23 |:80 '` (should return nothing for a hardened host) and `echo | openssl s_client -connect github.com:443 2>/dev/null | grep Protocol`\n\n**Identify any gap:** For each category, state whether the control is present, partially present, or absent. One sentence per category, then a single sentence naming the most critical gap.",
+    "command_hint": "grep ENCRYPT_METHOD /etc/login.defs && ss -tln | grep -E ':21 |:23 ' && find ~ -name '.env' 2>/dev/null | wc -l",
+    "filesystem_paths": [
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Credential storage control checkpoint",
+        "security_significance": "ENCRYPT_METHOD defines whether credentials are protected with a secure KDF",
+        "is_critical": true
+      },
+      {
+        "path": "/dev/mapper/",
+        "purpose": "Volume encryption presence indicator",
+        "security_significance": "Open dm-crypt devices indicate bulk-data at-rest encryption is in use",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A gap in the controls map is an unprotected data type — one that an attacker reaching that data finds unencrypted",
+      "Credentials using a fast hash are as exposed as plaintext when the hash is stolen",
+      "A key file with loose permissions is as exposed as no encryption at all",
+      "Plaintext protocols carrying sensitive data are a transit control failure regardless of at-rest protection",
+      "The most critical gap is the one that leaves the most sensitive data unprotected — name it explicitly"
+    ],
+    "common_mistakes": [
+      "Treating all data types the same rather than mapping controls to types",
+      "Calling a control 'present' without verifying the actual configuration",
+      "Not identifying a gap because 'we have some encryption' — partial coverage still has gaps",
+      "Skipping the single-sentence gap conclusion — it is the most useful part of the map"
+    ],
+    "industry_standards": [
+      "NIST SP 800-53 SC-28 / SC-8 / SC-12: At-rest / Transit / Key management",
+      "Data classification frameworks (NIST, ISO 27001 A.8)",
+      "PCI-DSS Requirements 3, 4, and 6.3: Data protection mapped to data types"
+    ],
+    "verification_command": "echo \"Creds: $(grep ENCRYPT_METHOD /etc/login.defs | awk '{print $2}') | Keys: $(stat -c '%a' /etc/ssh/ssh_host_ed25519_key 2>/dev/null) | Transit gaps: $(ss -tln | grep -cE ':21 |:23 ')\"",
+    "expected_output": "A one-line snapshot: credential hash algorithm, host key permissions, and count of plaintext service listeners",
+    "hints": [
+      "Four categories: credentials, keys, bulk data at rest, data in transit — map a control to each",
+      "Verify each control is actually in place, not just intended",
+      "A partial control (some data encrypted, some not) is a gap — name the unprotected portion",
+      "The single most critical gap sentence is the most actionable output of this review"
+    ],
+    "next_steps": [
+      "Task 139: Short review — Phase 4 final consolidation",
+      "Task 140: Phase 4 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "short_review",
+    "prerequisites": ["dataprot_130", "dataprot_131", "dataprot_136", "dataprot_137"],
+    "wsl_compatible": true,
+    "wsl_notes": "All verification commands work in WSL2. The controls-map methodology is the key skill — it transfers directly to any environment."
+  },
+  {
+    "task_id": "dataprot_139",
+    "concept_id": "hashing",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 139,
+    "title": "Short Review: Phase 4 Final Consolidation",
+    "what": "A final brisk consolidation of Phase 4 — primitives, TLS/PKI, password hashing, LUKS, secrets management, key lifecycle, and the controls map — immediately before the Phase 4 capstone.",
+    "why": "The final warm-up before the capstone. A complete pass confirms all Phase 4 knowledge is accessible, and surfaces any remaining gap while it is quick to fix. The capstone will demand fluent integration of everything here.",
+    "when": "Immediately before the Phase 4 capstone. Final pre-interview cryptography check. Any remaining gap found here = one task to re-read now.",
+    "core_principle": "One Final Check — Consolidation immediately before integration confirms readiness. Every concept checked here is one that will be needed in the capstone.",
+    "career_relevance": {
+      "cloud_security": "Cloud security interviews test cryptographic literacy across exactly these topics — this is the final confirmation of that readiness.",
+      "security_engineer": "Phase 4 knowledge is expected depth for a security engineer. Confident recall signals exactly the expertise that distinguishes candidates.",
+      "devsecops": "Cryptographic configuration decisions are made constantly in DevSecOps — fluent recall keeps security from slowing delivery."
+    },
+    "instruction": "Final consolidation — answer, then verify (be strict with yourself):\n\n1. Q: Which cipher mode provides both confidentiality AND integrity? (AEAD — GCM, ChaCha20-Poly1305) Verify: `openssl enc -list 2>/dev/null | grep -ic gcm`\n2. Q: What is the correct password storage algorithm and what makes it correct? (bcrypt/Argon2/yescrypt — slow, salted, tuneable cost) Verify: `grep ENCRYPT_METHOD /etc/login.defs`\n3. Q: Name the three roles in a certificate chain. (root CA, intermediate CA, end-entity cert)\n4. Q: What is the LUKS key slot and why does it matter? (a slot holds a passphrase-encrypted copy of the volume key; up to 8 slots = up to 8 unlock methods) Verify: `sudo cryptsetup luksDump /dev/sda 2>/dev/null | grep -i 'key slot' || echo 'no LUKS device; recall the concept'`\n5. Q: Name three secrets anti-patterns. (hardcoded in code, committed to git, passed as env vars) Verify: `find ~ -name '.env' 2>/dev/null | wc -l`\n6. Q: GPG encryption model — what algorithm does it use for bulk data? (symmetric — a random session key; the session key is asymmetrically encrypted to the recipient's public key — hybrid model)\n7. Q: What does a digital signature prove that a hash alone does not? (authenticity — that the private-key holder produced it)\n8. Q: HMAC vs digital signature — which requires a shared secret? (HMAC — digital signature uses asymmetric keys; no shared secret needed for verification)\n9. Q: TLS handshake — what does the server prove and how? (that it holds the private key matching the certificate's public key — via the key-exchange step)\n10. Q: Key lifecycle — five stages? (generate, store, distribute, rotate, revoke)\n\nSelf-score: 10 questions; under 8 confident — revisit before the capstone.",
+    "command_hint": "grep ENCRYPT_METHOD /etc/login.defs && echo | openssl s_client -connect google.com:443 2>/dev/null | grep -E 'Protocol|Cipher'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Password KDF setting — the most-checked at-rest finding",
+        "security_significance": "Must not be MD5 — quick to check, high impact if wrong",
+        "is_critical": true
+      },
+      {
+        "path": "~/.gnupg/",
+        "purpose": "GPG keyring — private key material",
+        "security_significance": "Must be 700; private keys must be passphrase-protected",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "GCM AEAD encrypts and authenticates; CBC encrypts only — the distinction is a real vulnerability, not just theoretical",
+      "A certificate chain proves the end-entity key is trustworthy only if the root CA is trusted",
+      "LUKS key slots allow multiple unlock methods — all are equally powerful; securing every slot matters",
+      "GPG uses hybrid encryption: asymmetric for key exchange, symmetric for bulk data — same model as TLS",
+      "HMAC provides integrity tied to a shared secret; signatures provide integrity tied to an asymmetric key — different trust models"
+    ],
+    "common_mistakes": [
+      "Not being honest with the self-score",
+      "Confusing HMAC (shared secret) with signature (asymmetric key)",
+      "Confusing GPG as purely asymmetric — it is hybrid (symmetric bulk encryption + asymmetric key wrapping)",
+      "Thinking LUKS passphrase change re-encrypts all data — it only re-encrypts the key slot"
+    ],
+    "industry_standards": [
+      "NIST SP 800-38D, 800-57, 800-63B, 800-52 — the full Phase 4 standards reference",
+      "FIPS 140-2/3: Cryptographic module validation",
+      "OWASP Cryptographic Storage and TLS Cheat Sheets"
+    ],
+    "verification_command": "openssl enc -list 2>/dev/null | grep -ic gcm",
+    "expected_output": "Count of GCM-mode ciphers available — confirms AEAD support is present",
+    "hints": [
+      "Honest self-score: under 8/10 = one or two tasks to re-read now, before the capstone",
+      "Key confusions to resolve: AEAD vs CBC, HMAC vs signature, GPG hybrid model, LUKS slot vs data re-encryption",
+      "The capstone integrates all of Phase 4 — every concept here will be needed",
+      "At 8+/10 confident: you are ready for the capstone"
+    ],
+    "next_steps": [
+      "Task 140: Phase 4 Capstone — full data protection assessment"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["dataprot_136", "dataprot_137", "dataprot_138"],
+    "wsl_compatible": true,
+    "wsl_notes": "All verification commands work in WSL2. Confident recall is the goal — the knowledge transfers to any environment."
+  },
+  {
+    "task_id": "dataprot_140",
+    "concept_id": "data_protection_assessment",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 140,
+    "title": "Phase 4 Capstone: Full Data Protection Assessment",
+    "what": "The Phase 4 capstone: conduct a complete, professional data-protection assessment — cryptographic primitives in use, encryption in transit, encryption at rest, password storage, key material security, and secrets management — and produce a written assessment report with findings, risk ratings, and prioritised remediation.",
+    "why": "Phase 4 built every layer of data protection. This capstone proves you can apply them together as a working professional: producing a data-protection assessment report that a security engineer, cloud security engineer, or DevSecOps practitioner would be proud to hand to a manager or present in an interview.",
+    "when": "This IS the work. Data protection assessments are recurring deliverables in every security role, required by virtually every compliance framework, and appear in interviews as practicals. This exercise — assess, trace a scenario, write the report — is what you will do on the job.",
+    "core_principle": "Assess, Trace, Report — Data protection mastery is the ability to assess a system's complete cryptographic posture, trace how sensitive data is protected (or not) through its lifecycle, and communicate findings and fixes clearly. The report is the product.",
+    "career_relevance": {
+      "cloud_security": "Cloud data protection assessments (S3 encryption, EBS, TLS, KMS, secrets) are a primary cloud security deliverable. This capstone is its on-host foundation, directly applicable to cloud work.",
+      "security_engineer": "The data protection assessment report is a defining security-engineering work product. Doing it end-to-end, well, is exactly what distinguishes candidates.",
+      "devsecops": "Assessing data protection across a pipeline and codifying the fixes is core DevSecOps. This capstone is the manual skill behind the automation."
+    },
+    "instruction": "Conduct a full data-protection assessment and produce a written report.\n\n**SECTION A — Cryptographic primitives in use:**\n1. Hash functions available: `echo test | sha256sum | awk '{print length($1)}'` (64 = SHA-256 ✓)\n2. TLS ciphers negotiated: `echo | openssl s_client -connect github.com:443 2>/dev/null | grep -E 'Protocol|Cipher'`\n3. Encryption tooling: `which openssl gpg 2>/dev/null`\n\n**SECTION B — Encryption in transit:**\n4. SSH algorithm configuration: `sudo sshd -T 2>/dev/null | grep -iE 'ciphers|macs|kexalgorithms'`\n5. Plaintext services: `ss -tln | grep -E ':21 |:23 |:80 |:110 |:143 '`\n6. TLS certificate validity: `echo | openssl s_client -connect github.com:443 2>/dev/null | openssl x509 -noout -dates -issuer 2>/dev/null`\n7. TLS version hardening (TLS 1.1 rejected?): `echo | openssl s_client -connect github.com:443 -tls1_1 2>&1 | grep -iE 'error|alert' | head -1`\n\n**SECTION C — Encryption at rest:**\n8. Volume encryption: `sudo dmsetup ls --target crypt 2>/dev/null || echo 'no dm-crypt volumes'`\n9. Password hashing algorithm (config and actual): `grep ENCRYPT_METHOD /etc/login.defs && sudo grep -oP '\\$[0-9a-z]+' /etc/shadow 2>/dev/null | sort | uniq -c`\n10. MD5 hashes present?: `sudo grep -c ':\\$1\\$' /etc/shadow 2>/dev/null || echo 0`\n11. Sensitive configs world-readable?: `find /etc -type f -perm -004 -name '*.conf' 2>/dev/null | wc -l`\n\n**SECTION D — Key material security:**\n12. SSH key permissions: `stat -c '%a %n' /etc/ssh/ssh_host_*_key 2>/dev/null`\n13. User SSH key permissions: `stat -c '%a %n' ~/.ssh/id_* ~/.ssh/authorized_keys 2>/dev/null`\n14. GPG key expiry: `gpg --list-keys 2>/dev/null | grep -E 'pub|expires' | head -6`\n\n**SECTION E — Secrets management:**\n15. Secrets on disk: `find ~ /etc -name '.env' -o -name '*.env' -o -name 'credentials' 2>/dev/null | grep -v proc | head -5`\n16. Cloud credentials: `find ~ /etc -path '*aws*credentials' -o -path '*gcloud*credentials*' 2>/dev/null | head -3`\n17. Environment variable secrets: `env | grep -iE 'key|secret|password|token' | wc -l`\n\n**THE DELIVERABLE — write a structured data-protection assessment report:**\n```\nDATA PROTECTION ASSESSMENT REPORT\nSystem: <hostname>    Date: <date>    Assessor: <you>\n\n1. EXECUTIVE SUMMARY       (3–4 sentences: overall protection posture, headline risk)\n2. CRITICAL FINDINGS       (immediate risk: MD5 password hashes, plaintext services carrying\n                            sensitive data, secrets on disk or in git, key files world-readable)\n3. HIGH / MEDIUM FINDINGS  (weak SSH algorithms, no volume encryption, GPG keys without expiry,\n                            TLS 1.1 accepted, world-readable sensitive configs)\n4. SCENARIO TRACE          Trace a specific sensitive data item (e.g. a user password) through\n                            its full lifecycle:\n                            - In transit (is the channel TLS-encrypted?)\n                            - At rest (is it hashed with a secure KDF?)\n                            - As a credential (is it managed and rotatable?)\n                            Name where protection is present, and where it breaks down.\n5. WHAT THE SYSTEM DOES WELL   (at least one — balanced reporting builds credibility)\n6. PRIORITISED REMEDIATION (numbered, most important first, each with the concrete fix)\n7. RISK RATING             (Critical / High / Medium / Low — one-sentence justification)\n```\n\nThis report is the artefact. Make it specific, evidence-backed, and actionable.",
+    "command_hint": "grep ENCRYPT_METHOD /etc/login.defs && ss -tln | grep -E ':21 |:23 ' && find ~ -name '.env' 2>/dev/null | wc -l && sudo grep -c ':\\$1\\$' /etc/shadow 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Password KDF configuration — the most common at-rest finding",
+        "security_significance": "ENCRYPT_METHOD must be a secure KDF; MD5 is a critical finding",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Actual password hash store — verify the algorithm matches the configured default",
+        "security_significance": "Existing MD5 hashes ($1$) remain even after changing ENCRYPT_METHOD — must be audited separately",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "SSH cryptographic algorithm configuration — transit protection",
+        "security_significance": "Weak or default algorithms here enable downgrade attacks against SSH sessions",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/",
+        "purpose": "User SSH key material — credential and transit key security",
+        "security_significance": "Key file permissions and passphrase protection define credential security",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "MD5 password hashes ($1$) in shadow are crackable in seconds with modern hardware — critical finding, immediate remediation required",
+      "Plaintext services (:21 FTP, :23 Telnet) carrying sensitive data are transit protection failures with no mitigation short of disabling them",
+      "Secrets on disk or in git are permanent, exploitable credentials — priority finding regardless of other controls",
+      "Key files with loose permissions expose cryptographic keys to any user with read access — the encryption is compromised",
+      "A strong transit control (TLS) and a weak at-rest control (MD5 hashes) is not defence in depth — it is a gap"
+    ],
+    "common_mistakes": [
+      "Collecting findings without producing the written report — the report is the deliverable",
+      "Not tracing a concrete scenario — the scenario trace is what proves the assessment is real",
+      "Checking configured algorithm (login.defs) but not actual existing hashes (shadow) — they can differ",
+      "Listing findings without risk ratings or prioritised fixes",
+      "Not noting any strength — one-sided reports are less credible"
+    ],
+    "industry_standards": [
+      "NIST 800-53 SC-8 / SC-28 / SC-12: Transit / At-rest / Key management",
+      "PCI-DSS Requirements 3, 4, 6.3: Data protection, transmission encryption, key management",
+      "ISO 27001 A.10.1: Cryptographic controls",
+      "NIST 800-53 CA-2 / CA-7: Security Assessment / Continuous Monitoring",
+      "GDPR Article 32: Appropriate technical measures"
+    ],
+    "verification_command": "echo 'Phase 4 Capstone complete — data protection assessment report produced. 140 tasks done.'",
+    "expected_output": "Confirmation — and, more importantly, your completed written data-protection assessment report",
+    "hints": [
+      "This consolidates every Phase 4 skill (tasks 117–139) — the sections map directly to what you learned",
+      "Collect findings as you work the sections, THEN write the report — professional workflow",
+      "The scenario trace is the heart of the report — follow one data item through every state",
+      "Critical findings first: MD5 hashes, plaintext services with sensitive data, secrets on disk",
+      "A great report rates risk, prioritises concrete fixes, AND notes one strength",
+      "Save this report — it is a portfolio piece and a model for real data-protection assessments"
+    ],
+    "next_steps": [
+      "Phase 4 complete — Data Protection & Cryptography mastered end-to-end",
+      "Task 141: Phase 5 — System Hardening & Compliance begins",
+      "Phase 5 covers: CIS benchmarks, auditd, AppArmor/SELinux, kernel hardening, service minimisation, compliance frameworks",
+      "Career goal: each phase brings you closer to graduate-scheme readiness — you have now covered 70% of the full curriculum"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 30,
+    "exposure_type": "mastery",
+    "prerequisites": ["dataprot_133", "dataprot_136", "dataprot_137", "dataprot_138", "dataprot_139"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full assessment runs in WSL2; LUKS/dm-crypt will likely show nothing (note as absent volume encryption). TLS inspection requires internet access. The methodology, scenario trace, and report-writing skill transfer directly to production and cloud environments and to interviews."
+  }
+]

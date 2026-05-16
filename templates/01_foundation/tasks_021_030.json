@@ -1,0 +1,737 @@
+[
+  {
+    "task_id": "foundation_021",
+    "concept_id": "foundation_review",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 21,
+    "title": "Phase 1 Review - Filesystem Investigation Challenge",
+    "what": "Complete a multi-step investigation that combines navigation, listing, permissions, find, and grep. This is your mini-CTF (Capture The Flag) for Phase 1.",
+    "why": "Reviewing forces synthesis. Doing multiple skills together reveals what you've truly learned vs memorized. Real security work is never about one command - it's combining many. This task simulates real work.",
+    "when": "Every job interview includes scenario questions. Every actual incident requires combining skills. This is the format of real security work and interview challenges.",
+    "core_principle": "Skill Integration - Mastery means using skills together fluidly, not as isolated commands.",
+    "career_relevance": {
+      "cloud_security": "Interview question: 'Walk me through investigating a suspicious EC2 instance.' Same multi-step thinking.",
+      "security_engineer": "Daily reality: most investigations combine 5-10 commands in sequence. This is the work.",
+      "devsecops": "Incident response in CI/CD: trace the issue through logs, code, configs. Same skills needed."
+    },
+    "instruction": "Complete this investigation scenario:\n\nScenario: 'A user reports their account may be compromised. Investigate.'\n\n1. Check who's currently logged in: `who` and `w`\n2. Check recent logins: `last | head -20`\n3. Look for failed login attempts: `sudo lastb 2>/dev/null | head -10`\n4. Check user's home directory for recent changes: `find ~ -mtime -1 -type f 2>/dev/null | head -10`\n5. Look at recent commands: `tail -20 ~/.bash_history`\n6. Check authentication log for sudo: `sudo grep 'sudo' /var/log/auth.log 2>/dev/null | tail -10`\n7. Document your findings: what was suspicious (or not)?",
+    "command_hint": "last | head -10 && find ~ -mtime -1 -type f 2>/dev/null | head -10",
+    "filesystem_paths": [
+      {
+        "path": "~/.bash_history",
+        "purpose": "Record of bash commands typed by user",
+        "security_significance": "Reveals user activity - critical for investigating compromised accounts",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/authorized_keys",
+        "purpose": "SSH keys authorized to login as this user",
+        "security_significance": "Attackers add their keys here for persistent access. Always check!",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Authentication events",
+        "security_significance": "Combine with home dir investigation",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/wtmp",
+        "purpose": "Login records (read with `last`)",
+        "security_significance": "Shows successful access patterns",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Investigations combine multiple data sources",
+      "Single commands rarely reveal full picture",
+      "Always document findings as you go",
+      "Look for what's MISSING, not just what's present"
+    ],
+    "common_mistakes": [
+      "Stopping investigation after one command",
+      "Not correlating across data sources",
+      "Forgetting to check user's home directory",
+      "Missing modified SSH keys (very common attack)"
+    ],
+    "industry_standards": [
+      "SANS Incident Response Methodology - systematic investigation",
+      "NIST 800-61: Computer Security Incident Handling Guide",
+      "MITRE ATT&CK: Tactics and Techniques framework"
+    ],
+    "verification_command": "echo 'Investigation complete. Did you check all 7 steps?'",
+    "expected_output": "Personal assessment of your investigation findings",
+    "hints": [
+      "Take notes as you go - this is real investigation practice",
+      "Look for anomalies, not just events",
+      "Cross-reference: did login time match user's normal pattern?"
+    ],
+    "next_steps": [
+      "Task 022: System updates and security patches",
+      "Task 041: Begin Phase 2 - Identity & Access Control",
+      "Task 100: Full incident response scenario"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "short_review",
+    "prerequisites": ["foundation_015", "foundation_016", "foundation_019", "foundation_020"],
+    "wsl_compatible": true,
+    "wsl_notes": "Full investigation works in WSL. Some logs may be sparse - the methodology is what matters."
+  },
+  {
+    "task_id": "foundation_022",
+    "concept_id": "system_updates",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 22,
+    "title": "Check for and Apply Security Updates",
+    "what": "Check for available updates, identify security-relevant ones, and understand the update process. Practice safely updating your system.",
+    "why": "Unpatched systems are the #1 source of compromises. Every CVE database entry could be the next breach. Knowing how to update efficiently and safely is non-negotiable. Most security incidents could be prevented by timely patching.",
+    "when": "Daily/weekly maintenance. Immediately after CVE announcements. Before exposing services. After audit findings. As part of compliance requirements. After incident remediation.",
+    "core_principle": "Continuous Hardening - Security is never 'done'. Continuous patching is continuous defense.",
+    "career_relevance": {
+      "cloud_security": "Cloud workloads need patching. AMI rebaking, container image updates - same concept. Often automated.",
+      "security_engineer": "Patch management is core responsibility. Tracking and applying updates is daily work.",
+      "devsecops": "Pipeline scans for vulnerable packages. Base image updates trigger rebuilds. Automated patch deployment."
+    },
+    "instruction": "Check and understand updates:\n\n**Debian/Ubuntu:**\n1. Update package lists: `sudo apt update`\n2. See available upgrades: `apt list --upgradable 2>/dev/null | head -10`\n3. Check security updates specifically: `sudo apt-get -s upgrade | grep -i security | head -5`\n4. View upgrade plan (dry run): `sudo apt upgrade -s | head -20`\n5. Apply updates (if appropriate): `sudo apt upgrade -y`\n\n**RHEL/CentOS:**\n1. Check updates: `sudo dnf check-update | head -20`\n2. Security only: `sudo dnf updateinfo list security`\n3. Apply: `sudo dnf upgrade --security -y`",
+    "command_hint": "sudo apt update && apt list --upgradable 2>/dev/null | head -10",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/apt/history.log",
+        "purpose": "Record of apt package operations",
+        "security_significance": "Audit trail of what was installed/updated",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/dpkg.log",
+        "purpose": "Low-level package management log",
+        "security_significance": "Detailed forensic record of package changes",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/apt/sources.list.d/",
+        "purpose": "Additional package sources",
+        "security_significance": "Verify all sources are trusted (HTTPS, signed)",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Outdated packages = known vulnerabilities = exploitation risk",
+      "Untrusted package sources = supply chain attacks",
+      "Failed updates can leave system in vulnerable state",
+      "Auto-updates can break things - balance security vs stability"
+    ],
+    "common_mistakes": [
+      "Not running `apt update` before `apt upgrade` (stale info)",
+      "Updating production systems without testing",
+      "Ignoring 'security' specific updates",
+      "Not reading what will be updated (use -s for dry-run)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 1.8: Patches and Additional Software",
+      "NIST 800-40: Patch Management",
+      "PCI-DSS 6.2: Apply security patches within 30 days"
+    ],
+    "verification_command": "apt list --installed 2>/dev/null | wc -l || rpm -qa | wc -l",
+    "expected_output": "Current number of installed packages",
+    "hints": [
+      "`-s` flag = simulate (dry run) - shows what would happen",
+      "Security updates are often separate from regular updates",
+      "Reboot may be needed after kernel updates"
+    ],
+    "next_steps": [
+      "Task 023: Manage services with systemctl",
+      "Task 040: Set up automated security updates",
+      "Task 080: Vulnerability scanning"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 8,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_014"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL fully supports package updates. Running `sudo apt update && sudo apt upgrade` regularly keeps WSL secure."
+  },
+  {
+    "task_id": "foundation_023",
+    "concept_id": "service_management",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 23,
+    "title": "Service Management with systemctl",
+    "what": "Use `systemctl` to manage services - check status, start, stop, enable, disable. Understand the difference between active state and enabled state.",
+    "why": "Services are how Linux exposes functionality (and attack surface). Knowing what's running and what starts at boot determines your security posture. Every unnecessary service is potential risk. Service management is fundamental hardening.",
+    "when": "After installing new software (often auto-starts). During hardening (disable unnecessary services). After incidents (stop compromised services). Troubleshooting (check service status). Audit time (what's running?).",
+    "core_principle": "Service Minimization - Run only what's necessary. Every running service is potential attack surface.",
+    "career_relevance": {
+      "cloud_security": "Cloud workloads expose services. Same systemctl concepts apply. AMI hardening = service minimization.",
+      "security_engineer": "Disabling unnecessary services is daily hardening work. CIS benchmarks specify which services to disable.",
+      "devsecops": "Container service management mirrors systemctl. Health checks rely on service status."
+    },
+    "instruction": "Service management practice:\n1. List active services: `systemctl list-units --type=service --state=active | head -10`\n2. Check specific service: `systemctl status ssh` (or `sshd`)\n3. See enabled services: `systemctl list-unit-files --type=service --state=enabled | head -10`\n4. View failed services: `systemctl --failed`\n5. Understand difference: `systemctl is-active ssh && systemctl is-enabled ssh`\n6. NOTE: Don't disable critical services on your only system!",
+    "command_hint": "systemctl status ssh 2>/dev/null || systemctl status sshd",
+    "filesystem_paths": [
+      {
+        "path": "/etc/systemd/system/",
+        "purpose": "Custom systemd service files",
+        "security_significance": "Modifications here can install persistence mechanisms",
+        "is_critical": true
+      },
+      {
+        "path": "/usr/lib/systemd/system/",
+        "purpose": "Package-provided systemd service files",
+        "security_significance": "Tampering here = compromised services",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/init.d/",
+        "purpose": "Legacy SysV init scripts",
+        "security_significance": "Older systems use these - check both locations",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Active vs Enabled: Active = running now, Enabled = starts at boot (BOTH matter)",
+      "Unknown services running = potential malware",
+      "Failed services may indicate compromise or misconfiguration",
+      "Disabled services that re-enable themselves = persistence mechanism"
+    ],
+    "common_mistakes": [
+      "Confusing 'active' (running) with 'enabled' (auto-start)",
+      "Disabling critical services (SSH, network) accidentally",
+      "Not checking BOTH state and config",
+      "Restarting without checking dependencies"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 2: Services - disable unnecessary",
+      "MITRE ATT&CK T1543.002: Systemd Service (persistence technique)",
+      "NIST 800-53 CM-7: Least Functionality"
+    ],
+    "verification_command": "systemctl list-units --type=service --state=active | wc -l",
+    "expected_output": "Number of active services",
+    "hints": [
+      "`systemctl status` shows everything about a service",
+      "`is-active` and `is-enabled` give simple yes/no",
+      "Use `systemctl cat ssh` to see service definition"
+    ],
+    "next_steps": [
+      "Task 024: User management basics",
+      "Task 042: Service hardening",
+      "Task 060: systemd security features"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 7,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_010"],
+    "wsl_compatible": false,
+    "wsl_notes": "⚠️ Older WSL may not have systemd. WSL2 with systemd support (newer versions) works fully. Check: `ps -p 1` should show 'systemd'. If not, you can enable systemd in /etc/wsl.conf or use service commands instead."
+  },
+  {
+    "task_id": "foundation_024",
+    "concept_id": "user_management_basics",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 24,
+    "title": "User and Group Information",
+    "what": "Examine users and groups on the system. Use `id`, `whoami`, `who`, `w`, and `groups` to understand user contexts. Read /etc/passwd structure.",
+    "why": "Identity is the foundation of security. Every action is performed by a user (or service account). Understanding the user structure means understanding the trust model of the system. This is prerequisite to all access control work.",
+    "when": "Before any access control work. During audits (who has access?). When investigating activity (whose account?). Setting up new users. Compliance reviews. Daily operations.",
+    "core_principle": "Identity is Everything - Every action ties to an identity. Understanding identities = understanding system behavior.",
+    "career_relevance": {
+      "cloud_security": "IAM is THIS concept at cloud scale. AWS users, Azure principals, GCP service accounts - same model.",
+      "security_engineer": "User audits are constant. 'Who has access to X?' is the most common security question.",
+      "devsecops": "Service accounts in pipelines, Kubernetes service accounts - all built on this foundation."
+    },
+    "instruction": "Explore user/group system:\n1. Who are you?: `whoami` and `id`\n2. Who's logged in?: `who` and `w`\n3. Your groups: `groups`\n4. Look at user database: `head -10 /etc/passwd`\n5. Look at group database: `head -10 /etc/group`\n6. Find a specific user info: `getent passwd $USER`\n7. Count system users: `awk -F: '$3<1000' /etc/passwd | wc -l`\n8. Count regular users: `awk -F: '$3>=1000' /etc/passwd | wc -l`",
+    "command_hint": "id && whoami && groups",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "User account information",
+        "security_significance": "Defines every user account. Format: name:x:UID:GID:info:home:shell",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/group",
+        "purpose": "Group information",
+        "security_significance": "Defines group memberships - controls shared access",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Encrypted passwords (root-readable only)",
+        "security_significance": "Critical security file - password hashes here",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/gshadow",
+        "purpose": "Group passwords (rarely used now)",
+        "security_significance": "Group password hashes - typically empty",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "UID 0 = root - any user with UID 0 has root privileges",
+      "UIDs below 1000 = system accounts (should not have shells)",
+      "Duplicate UIDs = security issue (multiple users with same access)",
+      "Empty password fields (::) in /etc/passwd = no password required (BAD)"
+    ],
+    "common_mistakes": [
+      "Confusing UID with username",
+      "Not understanding /etc/passwd vs /etc/shadow purpose",
+      "Missing duplicate UIDs (audit for this)",
+      "Forgetting that 'x' in passwd means 'password in shadow'"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.4.1: Ensure password policy enforced",
+      "CIS Benchmark 6.2: Configure user accounts and environment",
+      "NIST 800-53 IA-2: Identification and Authentication"
+    ],
+    "verification_command": "id $USER",
+    "expected_output": "uid=XXXX($USER) gid=XXXX($USER) groups=XXXX($USER)...",
+    "hints": [
+      "/etc/passwd format: username:x:UID:GID:GECOS:home:shell",
+      "/etc/group format: groupname:x:GID:members",
+      "`getent` is the modern way to query - works for NIS/LDAP too"
+    ],
+    "next_steps": [
+      "Task 025: File ownership review",
+      "Task 041: User creation deep dive",
+      "Task 080: User account audit"
+    ],
+    "difficulty": 1,
+    "time_goal_minutes": 6,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_008"],
+    "wsl_compatible": true,
+    "wsl_notes": "User management works fully in WSL. Your WSL user has its own UID/GID, separate from Windows."
+  },
+  {
+    "task_id": "foundation_025",
+    "concept_id": "file_permissions",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 25,
+    "title": "Review: File Permissions in Practice",
+    "what": "Reinforce permission concepts by examining and fixing permissions on real-world-style files. Practice both reading and modifying permissions safely.",
+    "why": "Permission knowledge fades without practice. This review keeps the skill fresh while you learn newer concepts. By task 50, you'll need to apply this fluently. Review now, master forever.",
+    "when": "Every time you create a file. When troubleshooting access issues. During hardening. After audits identify issues. When setting up services. ALWAYS check permissions on security-sensitive files.",
+    "core_principle": "Defense in Depth - Multiple layers of access control. Permissions are layer 1.",
+    "career_relevance": {
+      "cloud_security": "S3 bucket policies, IAM resource policies - same permission thinking, cloud scale.",
+      "security_engineer": "Permission audits are weekly minimum. Fixing permission issues is steady work.",
+      "devsecops": "Container security contexts, K8s RBAC - all permission models. Same foundations."
+    },
+    "instruction": "Permission review challenge:\n1. Create a test environment: `mkdir -p ~/permtest && cd ~/permtest`\n2. Create test files: `touch public.txt secret.txt script.sh`\n3. Check defaults: `ls -l`\n4. Make appropriate (secret restricted):\n   - `chmod 644 public.txt` (everyone reads)\n   - `chmod 600 secret.txt` (only you read/write)\n   - `chmod 700 script.sh` (only you execute)\n5. Add content: `echo 'public data' > public.txt`\n6. Verify each works: try `cat secret.txt` as you, then check perms\n7. Cleanup: `cd ~ && rm -rf ~/permtest`",
+    "command_hint": "mkdir -p ~/permtest && cd ~/permtest && touch a b c && chmod 644 a && chmod 600 b && chmod 700 c && ls -l",
+    "filesystem_paths": [
+      {
+        "path": "~/permtest",
+        "purpose": "Safe test environment in your home directory",
+        "security_significance": "Practice in safe location - never on system files",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "644 = standard for readable files (configs, documents)",
+      "600 = sensitive files (keys, secrets, credentials)",
+      "700 = private executables (scripts only you should run)",
+      "755 = public scripts/binaries (most installed software)",
+      "777 = NEVER use this (massive security risk)"
+    ],
+    "common_mistakes": [
+      "Setting 755 on directories with sensitive content inside",
+      "Using 777 'just to make it work' (find the actual issue)",
+      "Forgetting -R for recursive (or using it when shouldn't)",
+      "Not testing permissions actually work as expected"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Chapter 6: System Maintenance - permission verification",
+      "OWASP File Permission Best Practices",
+      "STIG: Specific permission requirements for various files"
+    ],
+    "verification_command": "ls -la ~/permtest 2>/dev/null || echo 'Cleaned up successfully'",
+    "expected_output": "Either the test directory contents OR confirmation of cleanup",
+    "hints": [
+      "Numeric: r=4, w=2, x=1 (just add them)",
+      "Symbolic: u=owner, g=group, o=others, a=all, +/- to add/remove",
+      "When in doubt, restrict more (start with 600, open up if needed)"
+    ],
+    "next_steps": [
+      "Task 026: Process management review",
+      "Task 041: Phase 2 - Identity & Access Control begins",
+      "Task 050: Advanced permissions (ACLs, special bits)"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 8,
+    "exposure_type": "short_review",
+    "prerequisites": ["foundation_005", "foundation_006"],
+    "wsl_compatible": true,
+    "wsl_notes": "Permission changes work fully on WSL Linux filesystem (~/...). Not on Windows-mounted directories."
+  },
+  {
+    "task_id": "foundation_026",
+    "concept_id": "process_management",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 26,
+    "title": "Review: Process Investigation",
+    "what": "Reinforce process management by performing a 'suspicious process investigation' exercise. Apply ps, grep, /proc filesystem, and process owners.",
+    "why": "Process investigation is core security work. Reviewing builds confidence and speed. Every malware investigation, every performance issue starts with process analysis. Be fluent with these tools.",
+    "when": "Suspicious system behavior. Performance issues. Security alerts. Incident response. Daily monitoring. Every job interview asks about process investigation.",
+    "core_principle": "Investigate Methodically - Approach each process question with systematic analysis.",
+    "career_relevance": {
+      "cloud_security": "EDR tools query processes. Cloud workload protection focuses on process behavior. Same skills.",
+      "security_engineer": "Process investigation is fundamental skill. SOC analysts do this hourly.",
+      "devsecops": "Container security = process isolation. Understanding processes is understanding containers."
+    },
+    "instruction": "Process investigation exercise:\n1. Identify the process using most CPU: `ps aux --sort=-%cpu | head -5`\n2. Identify the process using most memory: `ps aux --sort=-%mem | head -5`\n3. List processes by user count: `ps -e -o user= | sort | uniq -c | sort -rn | head -5`\n4. Find your own processes: `ps -u $USER -o pid,comm,%cpu,%mem | head -10`\n5. Inspect a specific process (replace [PID]): pick a PID from above, then:\n   - `cat /proc/[PID]/cmdline | tr '\\0' ' '; echo` (full command)\n   - `ls -la /proc/[PID]/exe` (actual binary)\n6. Document: was anything unexpected?",
+    "command_hint": "ps aux --sort=-%cpu | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/proc/",
+        "purpose": "Process information filesystem",
+        "security_significance": "Definitive source of process information - more than ps shows",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/[PID]/exe",
+        "purpose": "Symbolic link to actual executable",
+        "security_significance": "Reveals true binary path - useful when process name spoofed",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/[PID]/cmdline",
+        "purpose": "Exact command line arguments",
+        "security_significance": "Shows how process was invoked - critical forensic data",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "High CPU/memory might be malware (cryptominer common)",
+      "Unknown processes warrant investigation",
+      "Process running as unexpected user = compromise indicator",
+      "Many copies of same process = potential issue (or normal worker pool)"
+    ],
+    "common_mistakes": [
+      "Killing process before investigating (loses evidence)",
+      "Not checking /proc/[PID]/exe for actual binary",
+      "Missing process tree relationships (parent/child)",
+      "Trusting ps output (rootkits hide processes)"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1057: Process Discovery",
+      "NIST 800-83: Malware Incident Prevention - process investigation",
+      "SANS FOR508: Advanced Incident Response - process analysis"
+    ],
+    "verification_command": "ps aux | wc -l",
+    "expected_output": "Total number of processes",
+    "hints": [
+      "`--sort=-key` sorts descending; key can be %cpu, %mem, rss, etc.",
+      "`ps -ef` shows parent process IDs (PPID)",
+      "Always note PID, command, user, and parent in investigations"
+    ],
+    "next_steps": [
+      "Task 027: Network basics begin",
+      "Task 042: Service hardening (uses process knowledge)",
+      "Task 095: Malware investigation techniques"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 10,
+    "exposure_type": "short_review",
+    "prerequisites": ["foundation_010", "foundation_011"],
+    "wsl_compatible": true,
+    "wsl_notes": "Process investigation works fully in WSL2. /proc is available and populated."
+  },
+  {
+    "task_id": "foundation_027",
+    "concept_id": "network_basics",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 27,
+    "title": "Network Information Basics",
+    "what": "Understand your system's network configuration. Use `ip` commands to view interfaces, addresses, and routing. This is the foundation for all network security work.",
+    "why": "You can't secure networks without understanding them. Every cloud security task involves networking. Network configuration is the security perimeter. Knowing how to inspect network state is essential.",
+    "when": "Before any network security work. During incident response (was network compromised?). When troubleshooting connectivity. When configuring firewalls. When auditing exposure. DAILY for security roles.",
+    "core_principle": "Network Awareness - Understand what's connected and how. The network is the highway for both legitimate traffic and attacks.",
+    "career_relevance": {
+      "cloud_security": "VPC configuration, subnets, security groups all need network understanding. This is foundational.",
+      "security_engineer": "Network forensics, traffic analysis, firewall rules - all start with these commands.",
+      "devsecops": "Container networking, K8s networking, service mesh - same foundation, different implementation."
+    },
+    "instruction": "Network exploration:\n1. List interfaces: `ip addr show` (or `ip a`)\n2. Brief view: `ip -br addr`\n3. Routing table: `ip route show`\n4. Default gateway: `ip route show default`\n5. Active connections: `ss -tuln | head -20`\n6. DNS configuration: `cat /etc/resolv.conf`\n7. Hostname info: `hostname && hostname -I`\n8. Note: ip command replaced ifconfig (still works on some systems)",
+    "command_hint": "ip -br addr && ip route",
+    "filesystem_paths": [
+      {
+        "path": "/etc/hosts",
+        "purpose": "Static hostname-to-IP mappings",
+        "security_significance": "Can be modified for DNS hijacking - check for unauthorized entries",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/resolv.conf",
+        "purpose": "DNS server configuration",
+        "security_significance": "Compromised here = DNS hijacking. Check nameservers are expected.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/network/",
+        "purpose": "Network configuration (Debian-style)",
+        "security_significance": "Permanent network settings - secure these from tampering",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Unexpected network interfaces = potential malware (VPN, tunnel)",
+      "Strange DNS servers = DNS hijacking attempt",
+      "Excessive listening ports = exposed attack surface",
+      "Routing changes can redirect traffic to attackers"
+    ],
+    "common_mistakes": [
+      "Confusing ifconfig (legacy) with ip (modern)",
+      "Not understanding the difference between interfaces",
+      "Missing IPv6 addresses (often security-relevant)",
+      "Ignoring localhost (127.0.0.1) - many services bind only here"
+    ],
+    "industry_standards": [
+      "NIST 800-41: Network Firewall Guidelines",
+      "CIS Benchmark Section 3: Network Configuration",
+      "MITRE ATT&CK T1016: System Network Configuration Discovery"
+    ],
+    "verification_command": "ip -br addr | head -5",
+    "expected_output": "List of network interfaces with their states and addresses",
+    "hints": [
+      "`ip` command suite is modern; `ifconfig` is older but still common",
+      "`ss` is the modern replacement for `netstat`",
+      "Many systems have multiple interfaces (loopback, ethernet, WiFi, virtual)"
+    ],
+    "next_steps": [
+      "Task 028: Connectivity testing",
+      "Task 041: Phase 2 begins",
+      "Task 060: Firewall basics"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 6,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_009"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL2 has its own network with NAT to Windows. Commands work normally; you'll see WSL-specific interface configurations."
+  },
+  {
+    "task_id": "foundation_028",
+    "concept_id": "network_basics",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 28,
+    "title": "Network Connectivity Testing",
+    "what": "Test network connectivity using `ping`, `traceroute`, `nc` (netcat). Understand TCP vs UDP basics. Test if specific ports are open. These are fundamental troubleshooting tools.",
+    "why": "Security and networking are inseparable. When investigating issues, you need to know: 'Can this host reach that one? Is this port open? Where is the connection failing?' These tools answer those questions.",
+    "when": "Investigating service outages. Testing firewall rules. Validating network segmentation. After configuration changes. During incident response. Before deploying services.",
+    "core_principle": "Network Diagnostics - You can't fix what you can't test. Diagnostic tools enable both troubleshooting and validation.",
+    "career_relevance": {
+      "cloud_security": "Testing VPC connectivity, security group rules, NACLs - same diagnostic patterns in cloud.",
+      "security_engineer": "Validating firewall rules requires testing. Daily activity. Network forensics needs these tools.",
+      "devsecops": "CI/CD connectivity tests, container network validation, service mesh debugging - all use these tools."
+    },
+    "instruction": "Network diagnostic practice:\n1. Test basic connectivity: `ping -c 3 8.8.8.8` (Google DNS)\n2. Test by name: `ping -c 3 google.com`\n3. Trace route: `traceroute google.com 2>/dev/null | head -10`\n4. Test specific port: `nc -zv google.com 443 2>&1` (HTTPS)\n5. Test localhost service: `nc -zv localhost 22 2>&1` (SSH)\n6. DNS lookup: `nslookup google.com` or `dig google.com +short`\n7. Show connections: `ss -tn | head -10` (active TCP connections)",
+    "command_hint": "ping -c 3 8.8.8.8 && nc -zv google.com 443 2>&1",
+    "filesystem_paths": [
+      {
+        "path": "/etc/services",
+        "purpose": "Maps port numbers to service names",
+        "security_significance": "Useful reference but services can run on any port",
+        "is_critical": false
+      },
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Active TCP connections (kernel data)",
+        "security_significance": "Raw connection info - check during investigations",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/nsswitch.conf",
+        "purpose": "Name service switch configuration",
+        "security_significance": "Defines name resolution order - DNS vs hosts file",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Successful pings reveal reachable hosts (attackers do this too)",
+      "Open ports = potential attack surface",
+      "traceroute reveals network topology (helps attackers map)",
+      "DNS queries may reveal sensitive infrastructure names"
+    ],
+    "common_mistakes": [
+      "Confusing ping success with full connectivity (just ICMP works)",
+      "Using nc without -v (no output, hard to interpret)",
+      "Not understanding ping requires ICMP (often blocked by firewalls)",
+      "Ignoring DNS resolution issues vs network issues"
+    ],
+    "industry_standards": [
+      "NIST 800-115: Technical Guide to Information Security Testing",
+      "MITRE ATT&CK T1018: Remote System Discovery",
+      "CIS Benchmark: Network testing for validation"
+    ],
+    "verification_command": "ping -c 1 8.8.8.8 > /dev/null 2>&1 && echo 'Connected' || echo 'No connection'",
+    "expected_output": "Connected (if you have internet) or No connection",
+    "hints": [
+      "Ping needs ICMP - may be blocked by firewalls (doesn't mean no connectivity)",
+      "`nc -zv` is ideal for testing specific port connectivity",
+      "Use `-v` (verbose) when learning - helps understand what's happening"
+    ],
+    "next_steps": [
+      "Task 029: Active connections and listening ports",
+      "Task 041: User access control begins",
+      "Task 070: Network security deep dive"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 7,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_027"],
+    "wsl_compatible": true,
+    "wsl_notes": "Network commands work in WSL2. NAT'd network means you can reach Internet but external can't reach WSL directly."
+  },
+  {
+    "task_id": "foundation_029",
+    "concept_id": "network_basics",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 29,
+    "title": "Listening Services and Open Ports",
+    "what": "Identify which services are listening on which ports. Use `ss` and `netstat` to enumerate exposed services. Understand the security implications of each open port.",
+    "why": "Open ports = attack surface. Every listening service is a potential entry point. Knowing what's exposed is essential to hardening. Attackers do this first - you must do it first too (defenders).",
+    "when": "After installing services (check what's now exposed). During security audits. When hardening systems. After incident (was new service installed?). Compliance scanning. Daily monitoring.",
+    "core_principle": "Attack Surface Awareness - Know exactly what's exposed. Hidden exposure = unmonitored risk.",
+    "career_relevance": {
+      "cloud_security": "Cloud security groups define what's exposed. Same listening port concept applies inside instances.",
+      "security_engineer": "Port scanning targets and defending against scans - both need this knowledge. Audit work.",
+      "devsecops": "Container port exposure, K8s service definitions - same listening port concepts. Critical for deployment security."
+    },
+    "instruction": "Service enumeration:\n1. All listening TCP ports: `ss -tln | head -20`\n2. All listening UDP: `ss -uln | head -10`\n3. With process info (need sudo): `sudo ss -tlnp 2>/dev/null | head -10`\n4. Count listening services: `ss -tln | grep -c LISTEN`\n5. Which addresses bound: `ss -tln | awk '{print $4}' | sort -u | head -10`\n6. Specific port: `ss -tln | grep ':22 '`\n7. Established connections: `ss -tn state established | head -10`",
+    "command_hint": "ss -tln | head -10",
+    "filesystem_paths": [
+      {
+        "path": "/proc/net/tcp",
+        "purpose": "Kernel TCP socket information",
+        "security_significance": "Raw socket data - source for ss/netstat tools",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/net/udp",
+        "purpose": "Kernel UDP socket information",
+        "security_significance": "UDP connections (often overlooked in security audits)",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Services bound to 0.0.0.0 are exposed to all networks (risky!)",
+      "Services bound to 127.0.0.1 only accept local connections (safer)",
+      "Unexpected open ports = unauthorized service or backdoor",
+      "UDP ports often missed in security audits but equally dangerous"
+    ],
+    "common_mistakes": [
+      "Only checking TCP, ignoring UDP",
+      "Missing the binding address (0.0.0.0 vs 127.0.0.1)",
+      "Not running with sudo for process info (just shows ports)",
+      "Confusing LISTEN state with ESTABLISHED state"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 3.2.1: Disable IP forwarding (where appropriate)",
+      "NIST 800-41: Firewall Guidelines - audit listening services",
+      "PCI-DSS 2.2.4: Configure system security parameters"
+    ],
+    "verification_command": "ss -tln | grep LISTEN | wc -l",
+    "expected_output": "Number of listening TCP ports",
+    "hints": [
+      "`-t` TCP, `-u` UDP, `-l` listening, `-n` numeric, `-p` process info (needs root)",
+      "Common ports: 22 SSH, 80 HTTP, 443 HTTPS, 3306 MySQL, 5432 PostgreSQL",
+      "Bind to 127.0.0.1 unless service NEEDS external access"
+    ],
+    "next_steps": [
+      "Task 030: Begin advanced foundation topics",
+      "Task 041: Phase 2 - IAM begins",
+      "Task 062: Firewall configuration"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 7,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_028"],
+    "wsl_compatible": true,
+    "wsl_notes": "Listening ports in WSL are accessible from Windows via localhost. WSL2 has its own network namespace."
+  },
+  {
+    "task_id": "foundation_030",
+    "concept_id": "filesystem_navigation",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 30,
+    "title": "Long Review: Navigation Mastery Challenge",
+    "what": "Comprehensive review challenge: navigate the filesystem efficiently to gather security-relevant information. Combines all Phase 1 skills in a realistic scenario.",
+    "why": "Reviewing skills 30 tasks after learning them tests true retention. Real interviews and jobs require fluent execution. This is your 'final exam' for Phase 1 fundamentals.",
+    "when": "Job interview practical questions. Real incident response. System audit assignments. Onboarding to new systems. Compliance assessments. ALL of professional security work.",
+    "core_principle": "Fluency Through Practice - Skills become natural through repetition. Mastery = thinking about the problem, not the tools.",
+    "career_relevance": {
+      "cloud_security": "Interviews often include 'investigate this scenario' practical questions. Same skills demonstrated.",
+      "security_engineer": "This level of fluency is expected on day 1. Companies hire those who can do this naturally.",
+      "devsecops": "Investigating CI/CD issues, container problems uses identical skills. Fluency matters."
+    },
+    "instruction": "Comprehensive challenge - gather a security profile of your system:\n\n1. System identification: `cat /etc/os-release | grep PRETTY`\n2. Kernel version: `uname -r`\n3. Total users on system: `wc -l < /etc/passwd`\n4. Users with shells (interactive): `grep -E '/bin/bash$|/bin/sh$' /etc/passwd | wc -l`\n5. Running processes count: `ps aux | wc -l`\n6. Listening services: `ss -tln | grep -c LISTEN`\n7. SUID binaries (potential privesc): `find / -perm -4000 -type f 2>/dev/null | wc -l`\n8. World-writable files in /etc: `find /etc -type f -perm -002 2>/dev/null | wc -l`\n9. Available disk space: `df -h / | tail -1`\n10. Time since last reboot: `uptime`\n\nWrite a 2-3 sentence security summary based on findings.",
+    "command_hint": "cat /etc/os-release | grep PRETTY && uname -r && wc -l < /etc/passwd",
+    "filesystem_paths": [
+      {
+        "path": "/",
+        "purpose": "Searching entire filesystem for SUID files",
+        "security_significance": "SUID binaries can lead to privilege escalation - audit regularly",
+        "is_critical": true
+      },
+      {
+        "path": "/etc",
+        "purpose": "Checking for world-writable system configs",
+        "security_significance": "World-writable configs in /etc = critical security issue",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/passwd",
+        "purpose": "Source of user information",
+        "security_significance": "Tracks all accounts that could potentially be compromised",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Unsupported OS versions need urgent migration",
+      "Excessive interactive users = larger attack surface",
+      "Unexpected SUID files = potential persistence mechanisms",
+      "World-writable /etc files = immediate critical issue"
+    ],
+    "common_mistakes": [
+      "Rushing through commands without understanding results",
+      "Not documenting findings",
+      "Missing context (10 users on a server is different from 10 on a workstation)",
+      "Forgetting to provide summary/conclusion"
+    ],
+    "industry_standards": [
+      "NIST 800-53 RA-3: Risk Assessment",
+      "CIS Benchmarks: Many checks similar to these",
+      "ISO 27001 A.12.5: Control of operational software"
+    ],
+    "verification_command": "echo 'Phase 1 complete - 30 tasks of foundational Linux security skills'",
+    "expected_output": "Confirmation message",
+    "hints": [
+      "This consolidates everything from tasks 1-29",
+      "If any command feels unfamiliar, review the relevant earlier task",
+      "Write findings in plain language - this is reportable to management"
+    ],
+    "next_steps": [
+      "Task 031: Begin Phase 2 - Identity & Access Control",
+      "Task 100: Phase 2 review",
+      "Task 200: Final career-ready assessment"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "medium_review",
+    "prerequisites": ["foundation_021", "foundation_025", "foundation_026"],
+    "wsl_compatible": true,
+    "wsl_notes": "Full review works in WSL2. Some findings may differ from a real server (fewer services, less SUID binaries) but methodology is identical."
+  }
+]

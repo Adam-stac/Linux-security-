@@ -1,0 +1,785 @@
+[
+  {
+    "task_id": "iam_051",
+    "concept_id": "sudo_configuration",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 51,
+    "title": "Sudo Advanced - Aliases, Runas, and Scoped NOPASSWD",
+    "what": "Use sudo aliases (User_Alias, Cmnd_Alias, Host_Alias), restrict runas targets, and scope NOPASSWD to specific safe commands only.",
+    "why": "Real sudo configs serve many users and roles. Aliases make them maintainable. Scoped NOPASSWD enables automation without granting passwordless root. This is how production sudo is actually managed.",
+    "when": "Managing sudo for teams. Setting up automation that needs specific elevated commands. Refactoring messy sudoers files. Implementing role-based admin access.",
+    "core_principle": "Maintainable Least Privilege - Precise grants are good; precise grants that stay maintainable as the org grows are better.",
+    "career_relevance": {
+      "cloud_security": "IAM policy structuring (managed policies, policy variables) mirrors sudo aliases. Same maintainability concern.",
+      "security_engineer": "Refactoring sprawling sudoers into clean alias-based config is real remediation work.",
+      "devsecops": "Automation accounts need scoped NOPASSWD for specific commands - this is the safe pattern."
+    },
+    "instruction": "Practice advanced sudo (read and validate, don't keep changes):\n1. Review alias syntax in a safe drop-in file:\n```\nsudo tee /etc/sudoers.d/example-aliases <<'EOF'\n# User alias - group of users\nUser_Alias WEBADMINS = alice, bob\n# Command alias - group of commands  \nCmnd_Alias WEBCMDS = /usr/bin/systemctl restart nginx, /usr/bin/systemctl status nginx\n# Grant the alias group the command group\n# WEBADMINS ALL=(root) WEBCMDS\nEOF\n```\n2. Validate the syntax: `sudo visudo -c`\n3. View it: `sudo cat /etc/sudoers.d/example-aliases`\n4. Understand scoped NOPASSWD: `# deploybot ALL=(root) NOPASSWD: /usr/bin/systemctl restart myapp`\n   (passwordless, but ONLY that one command)\n5. Understand runas restriction: `# alice ALL=(www-data) /usr/bin/php` (alice runs php as www-data, not root)\n6. Check sudo's command matching: `sudo -l -U $USER 2>/dev/null`\n7. Cleanup: `sudo rm /etc/sudoers.d/example-aliases`",
+    "command_hint": "sudo visudo -c",
+    "filesystem_paths": [
+      {
+        "path": "/etc/sudoers.d/",
+        "purpose": "Modular sudo rules - ideal place for alias-based configs",
+        "security_significance": "Each drop-in file is a grant; aliases here must be audited like any other",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Main file - aliases often defined here, used everywhere",
+        "security_significance": "Defaults and aliases set the foundation for all rules",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Scoped NOPASSWD (specific command) is safe; NOPASSWD: ALL is not",
+      "Runas restriction (-u www-data) limits blast radius vs running as root",
+      "Cmnd_Alias must list FULL paths - relative paths or wildcards create holes",
+      "An attacker who edits an alias definition changes every rule using it"
+    ],
+    "common_mistakes": [
+      "Wildcards in Cmnd_Alias that allow argument injection (e.g. /bin/systemctl *)",
+      "NOPASSWD on a command that can spawn a shell (e.g. vim, less, find -exec)",
+      "Forgetting that command must match EXACTLY including arguments",
+      "Defining aliases but never auditing which rules consume them"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.2.x: Sudo configuration",
+      "NIST 800-53 AC-6: Least Privilege",
+      "MITRE ATT&CK T1548.003: Sudo and Sudo Caching"
+    ],
+    "verification_command": "sudo visudo -c",
+    "expected_output": "Confirmation that sudoers files parse OK (e.g. '/etc/sudoers: parsed OK')",
+    "hints": [
+      "Aliases: User_Alias, Cmnd_Alias, Host_Alias, Runas_Alias - all UPPERCASE by convention",
+      "NOPASSWD applies to the commands listed AFTER it on that line",
+      "Beware GTFOBins: many 'safe' commands can spawn shells - never NOPASSWD those"
+    ],
+    "next_steps": [
+      "Task 052: Medium review - access control consolidation",
+      "Task 054: SSH key-based authentication",
+      "Task 155: Privilege escalation hunting"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 12,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["iam_050"],
+    "wsl_compatible": true,
+    "wsl_notes": "Advanced sudo works in WSL. visudo -c validation functions normally."
+  },
+  {
+    "task_id": "iam_052",
+    "concept_id": "sudo_configuration",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 52,
+    "title": "Short Review: Access Control Consolidation",
+    "what": "Review users, groups, permissions, special bits, ACLs, and sudo together by auditing the access control posture of your system.",
+    "why": "Access control concepts interlock. Reviewing them together - as you'd encounter them in a real audit - builds the integrated understanding that separates competent from expert.",
+    "when": "Access control audits. Security assessments. Interview practical questions. Onboarding to a new environment. This integrated review IS the audit.",
+    "core_principle": "Integrated Access Control - Users, groups, permissions, sudo - they form one system. Audit them as one system.",
+    "career_relevance": {
+      "cloud_security": "Cloud access audits combine identities, groups, policies, and resource permissions - the same integration.",
+      "security_engineer": "Access reviews are recurring deliverables. This integrated audit is the work.",
+      "devsecops": "Pipeline access posture combines all these layers - reviewing them together is essential."
+    },
+    "instruction": "Conduct an access control audit:\n\n**Identities:**\n1. Users with login shells: `grep -E ':/bin/(bash|sh|zsh)$' /etc/passwd`\n2. UID 0 accounts (should ONLY be root): `awk -F: '$3==0 {print $1}' /etc/passwd`\n3. Accounts with empty passwords: `sudo awk -F: '($2==\"\") {print $1}' /etc/shadow`\n\n**Privilege escalation:**\n4. Members of sudo/wheel group: `getent group sudo wheel 2>/dev/null`\n5. Your sudo rights: `sudo -l 2>/dev/null | tail -5`\n6. Files in sudoers.d: `sudo ls /etc/sudoers.d/`\n\n**Filesystem access:**\n7. SUID binaries: `find /usr -perm -4000 -type f 2>/dev/null | wc -l`\n8. World-writable files: `find /etc /usr -perm -002 -type f 2>/dev/null | wc -l`\n9. Files with ACLs in /etc: `getfacl -R /etc 2>/dev/null | grep -B3 'user:[^:]' | head -10`\n\n**Summary:** Write 3 sentences - what's the access control posture? Any concerns?",
+    "command_hint": "awk -F: '$3==0 {print $1}' /etc/passwd",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Identity audit source",
+        "security_significance": "UID 0 accounts, login shells - core identity data",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Password state audit source",
+        "security_significance": "Empty password fields are critical findings",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers.d/",
+        "purpose": "Privilege escalation audit source",
+        "security_significance": "Every file is a grant to audit",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "More than one UID 0 account = hidden root - critical finding",
+      "Empty password fields = passwordless login - critical finding",
+      "Unexpected SUID binaries = potential backdoor",
+      "Excessive sudo group membership = oversized admin surface"
+    ],
+    "common_mistakes": [
+      "Auditing each layer separately and missing how they combine",
+      "Not writing the summary - the interpretation is the deliverable",
+      "Overlooking sudoers.d (rules hide there)",
+      "Forgetting ACLs (ls -l only shows '+')"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC family: Access Control",
+      "CIS Benchmark Section 5 and 6",
+      "ISO 27001 A.9: Access Control"
+    ],
+    "verification_command": "awk -F: '$3==0' /etc/passwd | wc -l",
+    "expected_output": "Should be 1 (only root has UID 0)",
+    "hints": [
+      "Only root should have UID 0 - anything else is a serious finding",
+      "Empty second field in /etc/shadow = no password required",
+      "Combine the findings into a posture statement - that's what gets reported"
+    ],
+    "next_steps": [
+      "Task 053: PAM - the authentication framework",
+      "Task 054: SSH key-based authentication",
+      "Task 080: Full user account audit"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "short_review",
+    "prerequisites": ["iam_045", "iam_046", "iam_047", "iam_050"],
+    "wsl_compatible": true,
+    "wsl_notes": "Full access control audit works in WSL2. Findings will be simpler than a production server but the methodology is identical."
+  },
+  {
+    "task_id": "iam_053",
+    "concept_id": "pam_authentication",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 53,
+    "title": "PAM - The Authentication Framework",
+    "what": "Understand Pluggable Authentication Modules (PAM): the /etc/pam.d/ structure, the four module types (auth, account, password, session), and control flags (required, requisite, sufficient, optional).",
+    "why": "PAM is how nearly every Linux authentication decision is made - login, sudo, SSH, su. Understanding PAM means understanding how authentication actually works. PAM misconfiguration can lock everyone out or let everyone in.",
+    "when": "Hardening authentication. Troubleshooting login issues. Implementing MFA. Configuring account lockout. Understanding why a login succeeded or failed. Security audits of authentication.",
+    "core_principle": "Authentication as a Stack - Auth decisions are made by a stack of modules, each with a role. Understand the stack to control the decision.",
+    "career_relevance": {
+      "cloud_security": "Cloud auth (federated identity, MFA enforcement) is conceptually a managed PAM stack. Understanding the model transfers.",
+      "security_engineer": "PAM hardening (lockout, complexity, MFA) is core authentication security work.",
+      "devsecops": "Auth configuration in golden images and containers - PAM is what you're configuring."
+    },
+    "instruction": "Explore PAM (READ ONLY - PAM edits can lock you out):\n1. List PAM service configs: `ls /etc/pam.d/`\n2. Look at the login stack: `cat /etc/pam.d/login 2>/dev/null | grep -vE '^#|^$'`\n3. Look at the sudo stack: `cat /etc/pam.d/sudo | grep -vE '^#|^$'`\n4. Look at SSH's stack: `cat /etc/pam.d/sshd 2>/dev/null | grep -vE '^#|^$'`\n5. Understand the columns: `type  control  module  [arguments]`\n   - Types: auth, account, password, session\n   - Controls: required, requisite, sufficient, optional\n6. Find common includes: `grep -r 'common-' /etc/pam.d/ 2>/dev/null | head -5`\n7. View available PAM modules: `ls /lib/x86_64-linux-gnu/security/ 2>/dev/null | head -10 || ls /lib64/security/ 2>/dev/null | head -10`\n8. Read the pam_unix man page intro: `man pam_unix 2>/dev/null | head -20`",
+    "command_hint": "cat /etc/pam.d/sudo | grep -vE '^#|^$'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/pam.d/",
+        "purpose": "Per-service PAM configuration files",
+        "security_significance": "Every auth-using service has a file here defining its auth rules",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/common-auth",
+        "purpose": "Shared auth stack included by many services (Debian)",
+        "security_significance": "Changes here affect many services at once - high impact",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/sshd",
+        "purpose": "PAM stack for SSH logins",
+        "security_significance": "Controls how SSH authenticates - critical remote access path",
+        "is_critical": true
+      },
+      {
+        "path": "/lib/x86_64-linux-gnu/security/",
+        "purpose": "PAM module binaries (.so files)",
+        "security_significance": "A malicious PAM module = backdoored authentication for the whole system",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Control flags matter: 'sufficient' success can short-circuit the stack; 'required' must pass",
+      "A rogue PAM module can capture every password or bypass authentication entirely",
+      "ALWAYS keep a root session open when editing PAM - a bad edit locks everyone out",
+      "Order matters - modules are evaluated top to bottom",
+      "pam_permit anywhere in an auth stack is a catastrophic backdoor"
+    ],
+    "common_mistakes": [
+      "Editing PAM without a backup and an open root shell (lockout)",
+      "Confusing the four types (auth vs account vs password vs session)",
+      "Misunderstanding 'sufficient' vs 'required' control flow",
+      "Editing a common-* file without realizing how many services it affects"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.3: Configure PAM",
+      "NIST 800-53 IA-2: Identification and Authentication",
+      "Linux-PAM System Administrators' Guide"
+    ],
+    "verification_command": "ls /etc/pam.d/ | wc -l",
+    "expected_output": "Number of PAM service configuration files",
+    "hints": [
+      "Four types: auth (identity), account (authorization), password (credential change), session (setup/teardown)",
+      "Control flow: required (must pass, keep going), requisite (must pass, stop if fail), sufficient (pass = done), optional",
+      "NEVER edit PAM without a second root session open as a safety net"
+    ],
+    "next_steps": [
+      "Task 054: SSH key-based authentication",
+      "Task 057: PAM-based account lockout",
+      "Task 145: Authentication hardening"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_049"],
+    "wsl_compatible": true,
+    "wsl_notes": "PAM configs exist in WSL and are readable. Module paths may differ slightly. Be very cautious editing PAM in WSL - keep a Windows terminal open to restart WSL if needed."
+  },
+  {
+    "task_id": "iam_054",
+    "concept_id": "ssh_key_authentication",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 54,
+    "title": "SSH Key-Based Authentication",
+    "what": "Generate SSH key pairs with `ssh-keygen`, understand public/private key roles, deploy public keys to authorized_keys, and use keys to authenticate.",
+    "why": "SSH keys are the standard for secure remote access. They're stronger than passwords (no brute-forcing a 4096-bit key), enable automation, and are how virtually all cloud and server access works. Password SSH should be disabled; keys are the replacement.",
+    "when": "Setting up any server access. Configuring CI/CD runners. Accessing cloud instances (AWS/Azure/GCP all use SSH keys). Enabling passwordless automation. Replacing password authentication.",
+    "core_principle": "Asymmetric Trust - The private key proves identity without ever being transmitted. Guard the private key; share the public key freely.",
+    "career_relevance": {
+      "cloud_security": "Every cloud instance is accessed via SSH keys. Key management is fundamental cloud security work.",
+      "security_engineer": "SSH key audits, rotation, and hardening are recurring tasks. Orphaned authorized_keys are a top finding.",
+      "devsecops": "CI/CD pipelines authenticate via SSH keys (deploy keys). Managing these securely is core DevSecOps."
+    },
+    "instruction": "Practice SSH key authentication:\n1. Check for existing keys: `ls -la ~/.ssh/ 2>/dev/null`\n2. Generate a new key pair (Ed25519 - modern, strong): `ssh-keygen -t ed25519 -C 'training-key' -f ~/.ssh/training_key`\n   (set a passphrase when prompted - this encrypts the private key)\n3. View the public key: `cat ~/.ssh/training_key.pub`\n4. View the private key permissions (should be 600): `ls -l ~/.ssh/training_key`\n5. Examine the key fingerprint: `ssh-keygen -lf ~/.ssh/training_key.pub`\n6. Simulate authorizing the key for your own account: `cat ~/.ssh/training_key.pub >> ~/.ssh/authorized_keys`\n7. Fix authorized_keys permissions: `chmod 600 ~/.ssh/authorized_keys && chmod 700 ~/.ssh`\n8. Test local key auth: `ssh -i ~/.ssh/training_key -o PasswordAuthentication=no localhost 'echo Key auth works' 2>/dev/null || echo 'Need SSH server running to test'`\n9. Cleanup: `rm ~/.ssh/training_key ~/.ssh/training_key.pub` (and remove the line from authorized_keys)",
+    "command_hint": "ssh-keygen -t ed25519 -C 'training-key' -f ~/.ssh/training_key",
+    "filesystem_paths": [
+      {
+        "path": "~/.ssh/",
+        "purpose": "Per-user SSH configuration and keys directory",
+        "security_significance": "MUST be 700. SSH refuses to work if permissions are too open.",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/id_ed25519",
+        "purpose": "Private key - proves your identity",
+        "security_significance": "MUST be 600. NEVER share. If leaked, attacker can authenticate as you.",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/id_ed25519.pub",
+        "purpose": "Public key - shared with servers you want to access",
+        "security_significance": "Safe to share. Goes into servers' authorized_keys.",
+        "is_critical": false
+      },
+      {
+        "path": "~/.ssh/authorized_keys",
+        "purpose": "Public keys allowed to log in as this user",
+        "security_significance": "Anyone whose key is here can log in. Attackers add keys here for persistence.",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/known_hosts",
+        "purpose": "Fingerprints of servers you've connected to",
+        "security_significance": "Detects man-in-the-middle - warns if a server's key changes",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Private key permissions MUST be 600 - SSH refuses looser permissions as a safety feature",
+      "~/.ssh must be 700 - same enforcement",
+      "Always use a passphrase on private keys - it encrypts the key at rest",
+      "Ed25519 is preferred over RSA (smaller, faster, strong); if RSA, use 4096-bit minimum",
+      "authorized_keys is a persistence target - audit it regularly for unexpected keys"
+    ],
+    "common_mistakes": [
+      "Generating keys without a passphrase (leaked key = instant access)",
+      "Wrong permissions on ~/.ssh or keys (SSH silently refuses to use them)",
+      "Confusing which key goes where (PUBLIC key to server, PRIVATE key stays with you)",
+      "Committing private keys to git (catastrophic and extremely common)",
+      "Using old DSA keys or short RSA keys"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.1.x: SSH server configuration",
+      "NIST 800-53 IA-5: Authenticator Management",
+      "NIST 800-57: Key management recommendations"
+    ],
+    "verification_command": "ls -la ~/.ssh/ 2>/dev/null | head -5",
+    "expected_output": "Contents of ~/.ssh directory with permissions",
+    "hints": [
+      "Ed25519 is the modern recommended key type: ssh-keygen -t ed25519",
+      "PUBLIC key (.pub) goes on servers; PRIVATE key stays on your machine, always",
+      "ssh-keygen -lf shows a key's fingerprint - use it to verify keys",
+      "Permissions: ~/.ssh = 700, private key = 600, authorized_keys = 600"
+    ],
+    "next_steps": [
+      "Task 055: SSH server hardening",
+      "Task 056: SSH config file and agent",
+      "Task 058: Medium review - authentication"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_053", "foundation_006"],
+    "wsl_compatible": true,
+    "wsl_notes": "ssh-keygen works fully in WSL. To test actual key login you need an SSH server running (sudo apt install openssh-server && sudo service ssh start). Key generation and inspection work without a server."
+  },
+  {
+    "task_id": "iam_055",
+    "concept_id": "ssh_hardening",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 55,
+    "title": "SSH Server Hardening",
+    "what": "Harden the SSH server via /etc/ssh/sshd_config: disable root login, disable password authentication, restrict users, change defaults, and apply security best practices.",
+    "why": "SSH is the most attacked service on the internet - bots constantly brute-force port 22. A hardened SSH config is one of the highest-impact security measures you can apply. Default SSH config is functional but not secure enough for exposed servers.",
+    "when": "Every server build. Before exposing any system to a network. Security hardening sprints. Compliance remediation. After SSH-related security incidents.",
+    "core_principle": "Harden the Front Door - SSH is the primary remote entry point. Hardening it well stops the majority of opportunistic attacks.",
+    "career_relevance": {
+      "cloud_security": "Hardened SSH is baked into golden AMIs/images. This is standard cloud baseline security.",
+      "security_engineer": "sshd_config review is in every Linux audit checklist. Knowing every setting cold is expected.",
+      "devsecops": "SSH hardening is codified in configuration management (Ansible/Puppet). You'll write and review these."
+    },
+    "instruction": "Explore SSH hardening (READ the config - test changes carefully):\n1. View current SSH config (non-comment lines): `sudo grep -vE '^#|^$' /etc/ssh/sshd_config`\n2. Check key hardening settings:\n   - `sudo grep -i 'PermitRootLogin' /etc/ssh/sshd_config` (should be 'no')\n   - `sudo grep -i 'PasswordAuthentication' /etc/ssh/sshd_config` (should be 'no' once keys work)\n   - `sudo grep -i 'PubkeyAuthentication' /etc/ssh/sshd_config` (should be 'yes')\n   - `sudo grep -i 'X11Forwarding' /etc/ssh/sshd_config` (usually 'no')\n   - `sudo grep -i 'MaxAuthTries' /etc/ssh/sshd_config` (lower = better, e.g. 3)\n3. Understand other key settings: Protocol 2 only, AllowUsers/AllowGroups, LoginGraceTime, ClientAliveInterval\n4. Validate config syntax (CRITICAL before restart): `sudo sshd -t`\n5. See the effective running config: `sudo sshd -T 2>/dev/null | grep -E 'permitrootlogin|passwordauthentication|pubkeyauthentication' `\n6. NOTE: After editing, ALWAYS `sudo sshd -t` then restart in a way that keeps your session alive",
+    "command_hint": "sudo grep -vE '^#|^$' /etc/ssh/sshd_config",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "SSH SERVER configuration - the hardening target",
+        "security_significance": "Defines how the server authenticates and what it permits. The single most important remote-access config.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config.d/",
+        "purpose": "Drop-in directory for modular sshd config (newer systems)",
+        "security_significance": "Drop-in files can override the main config - audit them too",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/ssh_host_ed25519_key",
+        "purpose": "Server's private host key - identifies the server to clients",
+        "security_significance": "If stolen, attackers can impersonate the server (MITM). Must be root-only, 600.",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Logs all SSH authentication attempts",
+        "security_significance": "Where you see brute-force attempts and successful logins",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "PermitRootLogin no - forces attackers to know a username AND escalate; removes the obvious target",
+      "PasswordAuthentication no - eliminates brute-force entirely (keys can't be guessed)",
+      "MaxAuthTries low (3) - limits guesses per connection",
+      "AllowUsers/AllowGroups - explicit allowlist of who can SSH at all",
+      "ALWAYS run `sshd -t` before restarting - a syntax error can lock you out of a remote box",
+      "Keep your current session open when restarting sshd, and test login in a NEW session"
+    ],
+    "common_mistakes": [
+      "Disabling PasswordAuthentication before confirming key auth works (instant lockout)",
+      "Restarting sshd without `sshd -t` first (syntax error = locked out remotely)",
+      "Not keeping the existing session open as a safety net during changes",
+      "Forgetting drop-in files in sshd_config.d/ override the main file",
+      "Changing the port and forgetting to update the firewall"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.1: Configure SSH Server (PermitRootLogin, MaxAuthTries, etc.)",
+      "NIST 800-53 AC-17: Remote Access",
+      "DISA STIG: Extensive SSH configuration requirements",
+      "MITRE ATT&CK T1110: Brute Force (SSH hardening directly mitigates)"
+    ],
+    "verification_command": "sudo sshd -t && echo 'sshd_config syntax OK'",
+    "expected_output": "sshd_config syntax OK (or specific syntax errors to fix)",
+    "hints": [
+      "`sshd -t` tests syntax; `sshd -T` dumps the full effective config",
+      "Golden rule: confirm key auth works BEFORE disabling password auth",
+      "Always keep your current SSH session open and test changes in a new one",
+      "Highest-impact settings: PermitRootLogin no, PasswordAuthentication no, MaxAuthTries 3"
+    ],
+    "next_steps": [
+      "Task 056: SSH client config and ssh-agent",
+      "Task 057: PAM-based account lockout (faillock)",
+      "Task 113: SSH tunneling and port forwarding"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_054"],
+    "wsl_compatible": true,
+    "wsl_notes": "sshd_config exists in WSL if openssh-server is installed. You can read and validate it (sshd -t). Restarting sshd in WSL: sudo service ssh restart. Since WSL is rarely network-exposed, hardening is practice here - but the skills transfer directly to real servers."
+  },
+  {
+    "task_id": "iam_056",
+    "concept_id": "ssh_client_config",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 56,
+    "title": "SSH Client Config and ssh-agent",
+    "what": "Configure the SSH client via ~/.ssh/config (host aliases, per-host keys, options), and use ssh-agent to manage key passphrases securely.",
+    "why": "As you manage more servers, raw ssh commands become unwieldy and error-prone. ~/.ssh/config makes connections consistent and secure. ssh-agent lets you use passphrase-protected keys without retyping the passphrase constantly - security AND convenience.",
+    "when": "Managing multiple servers. Setting up jump hosts/bastions. Standardizing team SSH practices. Automating SSH-based workflows. Any time you SSH more than occasionally.",
+    "core_principle": "Secure Convenience - Good tooling makes the secure path the easy path. ssh-agent and ~/.ssh/config make strong key usage frictionless.",
+    "career_relevance": {
+      "cloud_security": "Bastion/jump host configs, per-environment keys - all live in ~/.ssh/config. Standard cloud access pattern.",
+      "security_engineer": "Consistent, auditable SSH client config reduces mistakes. ProxyJump for bastion access is everyday work.",
+      "devsecops": "CI/CD SSH config, agent forwarding decisions (and their risks) are DevSecOps concerns."
+    },
+    "instruction": "Practice SSH client configuration:\n1. View existing client config: `cat ~/.ssh/config 2>/dev/null || echo 'No config yet'`\n2. Create a sample config:\n```\nmkdir -p ~/.ssh && chmod 700 ~/.ssh\ncat >> ~/.ssh/config <<'EOF'\nHost training-example\n    HostName localhost\n    User myuser\n    IdentityFile ~/.ssh/training_key\n    IdentitiesOnly yes\nEOF\nchmod 600 ~/.ssh/config\n```\n3. View it: `cat ~/.ssh/config`\n4. Start ssh-agent: `eval \"$(ssh-agent -s)\"`\n5. Check loaded keys: `ssh-add -l` (likely 'no identities' initially)\n6. Generate a test key and add it: `ssh-keygen -t ed25519 -f ~/.ssh/agent_test -N 'testpass' -q && ssh-add ~/.ssh/agent_test` (enter 'testpass')\n7. Confirm it loaded: `ssh-add -l`\n8. Remove it from agent: `ssh-add -d ~/.ssh/agent_test`\n9. Understand ProxyJump: `# Host internal` / `#   ProxyJump bastion` (route through a bastion)\n10. Cleanup: `rm ~/.ssh/agent_test ~/.ssh/agent_test.pub; sed -i '/training-example/,+4d' ~/.ssh/config`",
+    "command_hint": "eval \"$(ssh-agent -s)\" && ssh-add -l",
+    "filesystem_paths": [
+      {
+        "path": "~/.ssh/config",
+        "purpose": "SSH CLIENT configuration - host aliases and per-host options",
+        "security_significance": "Should be 600. Defines which key is used for which host - IdentitiesOnly prevents key leakage.",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/",
+        "purpose": "Client SSH directory",
+        "security_significance": "Must be 700",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "IdentitiesOnly yes - prevents the client offering ALL your keys to every server (key fingerprinting/leakage)",
+      "ssh-agent holds decrypted keys in memory - convenient, but a compromised session can use them",
+      "Agent forwarding (ForwardAgent yes) is risky - a compromised remote host can use your local keys; prefer ProxyJump",
+      "~/.ssh/config with 644 permissions can leak your infrastructure layout to other local users",
+      "StrictHostKeyChecking should not be casually disabled - it's MITM protection"
+    ],
+    "common_mistakes": [
+      "Enabling ForwardAgent everywhere instead of using ProxyJump (agent hijacking risk)",
+      "Disabling StrictHostKeyChecking to silence warnings (defeats MITM protection)",
+      "Wrong permissions on ~/.ssh/config",
+      "Not using IdentitiesOnly, so the client offers every key to every host",
+      "Leaving keys in ssh-agent indefinitely (use ssh-add -t for timeouts)"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-17: Remote Access",
+      "OpenSSH security best practices",
+      "CIS Benchmark: Client-side SSH considerations"
+    ],
+    "verification_command": "ssh-add -l 2>/dev/null || echo 'ssh-agent not running or no keys'",
+    "expected_output": "List of keys in agent, or a message that none are loaded",
+    "hints": [
+      "~/.ssh/config Host blocks: Host alias, then indented HostName/User/IdentityFile/etc.",
+      "ProxyJump bastion is the modern, safer alternative to agent forwarding",
+      "ssh-add -t 3600 adds a key with a 1-hour timeout - good hygiene",
+      "IdentitiesOnly yes is an underrated security setting - use it"
+    ],
+    "next_steps": [
+      "Task 057: PAM-based account lockout",
+      "Task 058: Medium review - authentication systems",
+      "Task 113: SSH tunneling and port forwarding"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_055"],
+    "wsl_compatible": true,
+    "wsl_notes": "SSH client config and ssh-agent work fully in WSL. ssh-agent must be started per shell session (or configured to auto-start in ~/.bashrc)."
+  },
+  {
+    "task_id": "iam_057",
+    "concept_id": "account_lockout",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 57,
+    "title": "Account Lockout with faillock",
+    "what": "Configure PAM-based account lockout using pam_faillock: lock accounts after repeated failed logins, set unlock timeouts, and monitor/reset lockout state.",
+    "why": "Brute-force attacks try thousands of passwords. Account lockout makes brute-forcing impractical - after a few failures, the account locks. It's a direct, high-impact mitigation against credential attacks, required by most compliance frameworks.",
+    "when": "Hardening authentication. Meeting compliance (PCI-DSS, CIS require lockout). After brute-force incidents. Building secure baselines. Any internet-exposed system.",
+    "core_principle": "Throttle the Attacker - You can't stop guesses, but you can make them prohibitively slow. Lockout turns brute-force from minutes into millennia.",
+    "career_relevance": {
+      "cloud_security": "Lockout policies in cloud identity providers mirror faillock. The concept is universal.",
+      "security_engineer": "Lockout configuration is a standard CIS hardening item and audit checkpoint.",
+      "devsecops": "Codified in hardening playbooks. You'll write and verify these settings in config management."
+    },
+    "instruction": "Explore account lockout (READ configs - PAM changes are sensitive):\n1. Check faillock config: `cat /etc/security/faillock.conf 2>/dev/null | grep -vE '^#|^$'`\n2. Understand key settings:\n   - `deny` = number of failures before lockout (CIS suggests 5 or fewer)\n   - `unlock_time` = seconds before auto-unlock (e.g. 900 = 15 min)\n   - `fail_interval` = window in which failures are counted\n3. See if faillock is in the PAM stack: `grep -r faillock /etc/pam.d/ 2>/dev/null`\n4. Check current lockout state for your user: `faillock --user $USER 2>/dev/null || echo 'faillock not active'`\n5. View the faillock data directory: `sudo ls -la /var/run/faillock/ 2>/dev/null`\n6. Understand how to RESET a locked account: `sudo faillock --user someuser --reset` (clears their failure count)\n7. The legacy alternative is pam_tally2 on older systems: `which pam_tally2 2>/dev/null`\n8. NOTE: Actually enabling faillock means editing PAM - keep a root session open if you ever do",
+    "command_hint": "cat /etc/security/faillock.conf 2>/dev/null | grep -vE '^#|^$'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/security/faillock.conf",
+        "purpose": "Account lockout policy configuration",
+        "security_significance": "deny, unlock_time, fail_interval - the brute-force mitigation tuning",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/common-auth",
+        "purpose": "Where pam_faillock is invoked (Debian)",
+        "security_significance": "faillock must be in the auth stack to take effect",
+        "is_critical": true
+      },
+      {
+        "path": "/var/run/faillock/",
+        "purpose": "Per-user failure tracking data",
+        "security_significance": "Lockout state lives here; faillock --reset clears it",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Without lockout, attackers get unlimited password guesses",
+      "Lockout too aggressive (deny 2, long unlock) = self-inflicted denial of service",
+      "An attacker can intentionally lock out legitimate users (a DoS vector) - balance is needed",
+      "Always exempt or carefully handle root/break-glass accounts to avoid total lockout",
+      "unlock_time of 0 means manual unlock only - powerful but operationally heavy"
+    ],
+    "common_mistakes": [
+      "Setting deny too low and locking out normal users who fat-finger passwords",
+      "Editing PAM to add faillock without a root session open",
+      "Forgetting that faillock needs entries in BOTH auth and account PAM phases",
+      "Not knowing how to reset a lockout (faillock --user X --reset)",
+      "Ignoring the lockout-as-DoS risk for high-value accounts"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.3.2: Ensure lockout for failed password attempts",
+      "PCI-DSS 8.3.4: Limit repeated access attempts by locking out the user ID",
+      "NIST 800-53 AC-7: Unsuccessful Logon Attempts"
+    ],
+    "verification_command": "faillock --user $USER 2>/dev/null | head -3 || echo 'faillock not configured'",
+    "expected_output": "faillock status for your user, or a message that it's not configured",
+    "hints": [
+      "Key settings: deny (failures allowed), unlock_time (auto-unlock seconds), fail_interval",
+      "faillock --user X shows the failure record; faillock --user X --reset clears it",
+      "CIS guidance: deny <= 5, unlock_time >= 900",
+      "Watch the DoS angle - attackers can weaponize lockout against legit users"
+    ],
+    "next_steps": [
+      "Task 058: Medium review - authentication systems",
+      "Task 059: su, login restrictions, and console security",
+      "Task 145: CIS authentication hardening"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_053"],
+    "wsl_compatible": true,
+    "wsl_notes": "faillock.conf may exist in WSL; the faillock command may need libpam-modules. Reading configs and understanding the model works fine. Enabling it in WSL is optional practice - the knowledge transfers to real servers regardless."
+  },
+  {
+    "task_id": "iam_058",
+    "concept_id": "ssh_key_authentication",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 58,
+    "title": "Medium Review: Authentication Systems",
+    "what": "Review the full authentication picture - PAM, SSH keys, SSH hardening, password policy, and lockout - by auditing how a system authenticates users and where the weak points are.",
+    "why": "Authentication is a system, not a setting. PAM, SSH, passwords, and lockout interlock. Reviewing them together - 25+ tasks into the curriculum - tests whether you can see the whole authentication picture, which is exactly what audits and interviews demand.",
+    "when": "Authentication security audits. Pre-deployment hardening reviews. Interview practical questions ('how would you assess this system's authentication?'). Incident response after suspected credential compromise.",
+    "core_principle": "Authentication as a System - Every auth path (console, SSH, sudo, su) flows through configurable components. Audit the whole system, not isolated pieces.",
+    "career_relevance": {
+      "cloud_security": "Cloud auth audits combine identity providers, key management, MFA, and lockout - the same systemic review.",
+      "security_engineer": "Authentication review is a recurring deliverable. Seeing the whole picture is the skill that matters.",
+      "devsecops": "Auth hardening is codified across images and pipelines - reviewing it holistically catches the gaps."
+    },
+    "instruction": "Conduct an authentication systems audit:\n\n**SSH server posture:**\n1. Root login allowed?: `sudo grep -i permitrootlogin /etc/ssh/sshd_config`\n2. Password auth allowed?: `sudo grep -i passwordauthentication /etc/ssh/sshd_config`\n3. Pubkey auth enabled?: `sudo grep -i pubkeyauthentication /etc/ssh/sshd_config`\n4. Config syntax valid?: `sudo sshd -t && echo OK`\n\n**Key hygiene:**\n5. Your key permissions: `ls -la ~/.ssh/ 2>/dev/null`\n6. authorized_keys present and who's in it: `wc -l ~/.ssh/authorized_keys 2>/dev/null`\n\n**Password policy:**\n7. Aging defaults: `grep -E '^PASS_MAX_DAYS|^PASS_MIN_DAYS' /etc/login.defs`\n8. Complexity config present?: `ls /etc/security/pwquality.conf 2>/dev/null`\n\n**Lockout:**\n9. faillock configured?: `grep -r faillock /etc/pam.d/ 2>/dev/null | head -2`\n\n**PAM:**\n10. sudo and sshd PAM stacks: `cat /etc/pam.d/sudo /etc/pam.d/sshd 2>/dev/null | grep -vE '^#|^$'`\n\n**Summary:** Write 3-4 sentences - rate the authentication posture, name the top weakness, recommend the top fix.",
+    "command_hint": "sudo grep -iE 'permitrootlogin|passwordauthentication' /etc/ssh/sshd_config",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "SSH server auth posture",
+        "security_significance": "The most-attacked auth surface - its config defines remote access security",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/",
+        "purpose": "How every auth path actually makes decisions",
+        "security_significance": "The engine behind login, sudo, su, and SSH authentication",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Password aging baseline",
+        "security_significance": "Sets the org-wide credential lifecycle defaults",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/authorized_keys",
+        "purpose": "Who can key-authenticate as this user",
+        "security_significance": "A persistence target - unexpected keys are critical findings",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Weakest link defines the posture - strong keys mean nothing if password auth is still on",
+      "PermitRootLogin yes + PasswordAuthentication yes = the default brute-force target",
+      "No lockout + password auth = unlimited guessing",
+      "Unaudited authorized_keys = invisible backdoors",
+      "A single permissive PAM line can undermine every other control"
+    ],
+    "common_mistakes": [
+      "Checking SSH but ignoring PAM (the actual decision engine)",
+      "Assuming keys are used without confirming password auth is disabled",
+      "Not writing the summary - the posture rating is the deliverable",
+      "Missing the interplay between settings (lockout matters less if password auth is off)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 5: Access, Authentication and Authorization",
+      "NIST 800-53 IA family: Identification and Authentication",
+      "ISO 27001 A.9.4: System and application access control"
+    ],
+    "verification_command": "sudo sshd -t && echo 'SSH config valid'",
+    "expected_output": "SSH config valid (or syntax errors to address)",
+    "hints": [
+      "Trace every auth path: console login, SSH, sudo, su - each has a config",
+      "The posture is only as strong as the weakest enabled path",
+      "Top fixes are usually: disable root SSH, disable password SSH, enable lockout",
+      "End with a clear posture rating and the single highest-impact recommendation"
+    ],
+    "next_steps": [
+      "Task 059: su, login restrictions, and console security",
+      "Task 060: Linux capabilities - finer-grained privilege",
+      "Task 081: Phase 3 - Network Security begins"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "medium_review",
+    "prerequisites": ["iam_053", "iam_054", "iam_055", "iam_057"],
+    "wsl_compatible": true,
+    "wsl_notes": "Full authentication audit works in WSL2. Some components (faillock, openssh-server) may need installation. The audit methodology and interpretation skills transfer directly to production servers."
+  },
+  {
+    "task_id": "iam_059",
+    "concept_id": "login_restrictions",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 59,
+    "title": "su, Login Restrictions, and Console Security",
+    "what": "Control privilege switching with `su` and pam_wheel, restrict logins with /etc/securetty and access.conf, and secure console/tty access.",
+    "why": "sudo isn't the only privilege path - `su` exists too, and so do direct console logins. Restricting who can `su` to root, where root can log in from, and which users can use which terminals closes gaps that sudo hardening alone leaves open.",
+    "when": "Hardening privilege escalation comprehensively. Restricting root to console-only or disabling direct root login. Limiting which users can access a system at all. Meeting strict compliance baselines.",
+    "core_principle": "Close Every Door - Attackers use whatever path is open. Harden su, console, and tty access alongside sudo - not instead of it.",
+    "career_relevance": {
+      "cloud_security": "Restricting root login paths and console access is part of every hardened cloud image baseline.",
+      "security_engineer": "su restrictions and login controls are standard CIS items - and commonly-missed audit findings.",
+      "devsecops": "Codifying 'who can become root and from where' into hardening playbooks is core DevSecOps."
+    },
+    "instruction": "Explore login and privilege-switch restrictions (READ first):\n1. Check who can su (pam_wheel): `grep -i wheel /etc/pam.d/su`\n2. See the wheel/sudo group members: `getent group wheel sudo 2>/dev/null`\n3. Understand pam_wheel: uncommenting `auth required pam_wheel.so` restricts `su` to wheel-group members only\n4. Check securetty (where root may log in): `cat /etc/securetty 2>/dev/null | grep -vE '^#|^$' | head -10 || echo 'securetty not present (modern systems)'`\n5. Check access control config: `grep -vE '^#|^$' /etc/security/access.conf 2>/dev/null | head -10`\n6. See current logins and their TTYs: `who`\n7. Check login records: `last -n 10`\n8. Understand nologin: `cat /etc/nologin 2>/dev/null && echo 'logins currently disabled' || echo 'logins enabled'`\n   (creating /etc/nologin blocks all non-root logins - useful during maintenance)\n9. Check default umask for login sessions: `grep -i umask /etc/login.defs /etc/profile 2>/dev/null`",
+    "command_hint": "grep -i wheel /etc/pam.d/su",
+    "filesystem_paths": [
+      {
+        "path": "/etc/pam.d/su",
+        "purpose": "PAM stack for the su command",
+        "security_significance": "Enabling pam_wheel here restricts who can su to root - a key privilege-path control",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/securetty",
+        "purpose": "Lists terminals where root may log in directly",
+        "security_significance": "Empty or minimal securetty forces root access through sudo/su, not direct login",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/security/access.conf",
+        "purpose": "pam_access rules - allow/deny logins by user, group, origin",
+        "security_significance": "Fine-grained 'who can log in from where' control",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/nologin",
+        "purpose": "If present, blocks all non-root logins (its contents shown as the message)",
+        "security_significance": "Maintenance-mode lockout - and a thing to check for during incidents",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Without pam_wheel, ANY user who knows the root password can su to root",
+      "Direct root login (console or SSH) removes the accountability that sudo/su provide",
+      "securetty restricts root to specific terminals; modern systems often disable direct root login entirely",
+      "access.conf can lock logins to specific origins - powerful but easy to misconfigure into a lockout",
+      "A stray /etc/nologin file can block all logins - and attackers rarely leave it, but admins forget it"
+    ],
+    "common_mistakes": [
+      "Hardening sudo but leaving su completely unrestricted",
+      "Enabling pam_wheel when no one is in the wheel group (locks everyone out of su)",
+      "Editing access.conf rules that accidentally deny your own login",
+      "Forgetting /etc/nologin exists when troubleshooting 'no one can log in'",
+      "Assuming securetty is present - many modern distros dropped it"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.6: Ensure access to the su command is restricted",
+      "CIS Benchmark 5.5: Ensure root login is restricted to system console",
+      "NIST 800-53 AC-6: Least Privilege",
+      "DISA STIG: Direct root login restrictions"
+    ],
+    "verification_command": "getent group wheel sudo 2>/dev/null",
+    "expected_output": "wheel and/or sudo group entries with their members",
+    "hints": [
+      "pam_wheel in /etc/pam.d/su restricts su to wheel-group members",
+      "Modern hardening often disables direct root login entirely (PermitRootLogin no + restricted su)",
+      "/etc/nologin blocks non-root logins - check for it when logins mysteriously fail",
+      "access.conf is powerful but test rules carefully - it can lock you out"
+    ],
+    "next_steps": [
+      "Task 060: Linux capabilities - finer-grained privilege",
+      "Task 081: Phase 3 - Network Security begins",
+      "Task 145: Comprehensive system hardening"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_050", "iam_053"],
+    "wsl_compatible": true,
+    "wsl_notes": "PAM su config and login.defs exist in WSL. /etc/securetty is often absent on modern distros (normal). Reading and understanding these works fine; be cautious actually enabling pam_wheel or access.conf rules in WSL."
+  },
+  {
+    "task_id": "iam_060",
+    "concept_id": "linux_capabilities",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 60,
+    "title": "Linux Capabilities - Finer-Grained Privilege",
+    "what": "Understand Linux capabilities - the breakdown of root's monolithic power into discrete units (CAP_NET_BIND_SERVICE, CAP_NET_RAW, etc.). Inspect file capabilities with `getcap` and reason about least-privilege alternatives to SUID root.",
+    "why": "SUID root grants ALL of root's power for one binary - massively more than needed. Capabilities let you grant just the one specific privilege a program needs (e.g. 'bind to low ports' without 'read every file'). This is least-privilege at the kernel level, and it's foundational to how containers are secured.",
+    "when": "Replacing risky SUID-root binaries with capability-scoped ones. Auditing what privileges binaries actually hold. Understanding container security. Hardening services to drop unneeded power.",
+    "core_principle": "Decompose Privilege - 'Root' is not one thing; it's ~40 distinct powers. Grant the specific capability needed, never the whole set.",
+    "career_relevance": {
+      "cloud_security": "Container security IS capability management - dropping caps, adding only what's needed. This is daily cloud-native security work.",
+      "security_engineer": "Auditing file capabilities (getcap -r /) is a modern privilege-escalation check alongside SUID hunting.",
+      "devsecops": "Kubernetes securityContext capabilities (drop ALL, add NET_BIND_SERVICE) is exactly this concept - you'll configure it constantly."
+    },
+    "instruction": "Explore Linux capabilities:\n1. Check if libcap tools are available: `which getcap setcap 2>/dev/null || echo 'install libcap2-bin'`\n2. Find files with capabilities set: `getcap -r /usr 2>/dev/null`\n3. Examine a common one - ping often uses caps instead of SUID: `getcap $(which ping) 2>/dev/null; ls -l $(which ping)`\n   (modern systems: ping has cap_net_raw, NOT SUID root - that's least-privilege in action)\n4. See your shell's capabilities: `capsh --print 2>/dev/null | head -10 || cat /proc/self/status | grep -i cap`\n5. Understand key capabilities:\n   - CAP_NET_BIND_SERVICE = bind to ports below 1024\n   - CAP_NET_RAW = use raw sockets (ping, packet capture)\n   - CAP_SYS_ADMIN = huge, near-root, the 'new root' - avoid granting\n   - CAP_DAC_OVERRIDE = bypass file permission checks\n6. Demo (safe): copy a binary and grant a capability:\n```\ncp $(which sleep) /tmp/capdemo\nsudo setcap cap_net_bind_service=+ep /tmp/capdemo\ngetcap /tmp/capdemo\nsudo setcap -r /tmp/capdemo && rm /tmp/capdemo\n```\n7. Reflect: a service needing low-port binding can get CAP_NET_BIND_SERVICE instead of running as root",
+    "command_hint": "getcap -r /usr 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/usr/bin/ping",
+        "purpose": "Classic example - modern systems use CAP_NET_RAW instead of SUID root",
+        "security_significance": "Demonstrates least-privilege: ping gets ONE capability, not all of root",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/self/status",
+        "purpose": "Shows the current process's capability sets (CapInh, CapPrm, CapEff, etc.)",
+        "security_significance": "How you inspect what privileges a running process actually holds",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A capability-scoped binary is far safer than SUID root - a bug exposes one power, not all of them",
+      "CAP_SYS_ADMIN is so broad it's called 'the new root' - granting it ~= granting root",
+      "File capabilities (getcap) are a privilege-escalation vector auditors must check, just like SUID",
+      "Containers start with a reduced capability set; 'drop ALL, add specific' is the secure pattern",
+      "+ep (effective + permitted) is the common grant; understand the sets before using setcap"
+    ],
+    "common_mistakes": [
+      "Reaching for SUID root when a single capability would do",
+      "Granting CAP_SYS_ADMIN because it 'makes things work' (it's nearly root)",
+      "Auditing SUID binaries but forgetting to also run getcap -r /",
+      "Not understanding the capability sets (Inheritable/Permitted/Effective/Bounding/Ambient)",
+      "Assuming capabilities aren't present because the tooling (libcap2-bin) isn't installed"
+    ],
+    "industry_standards": [
+      "CIS Benchmark: Audit of files with capabilities",
+      "NIST 800-53 AC-6: Least Privilege",
+      "capabilities(7) man page - the authoritative reference",
+      "Kubernetes Pod Security Standards: capability restrictions"
+    ],
+    "verification_command": "getcap -r /usr 2>/dev/null | head -5 || echo 'libcap2-bin may need installing'",
+    "expected_output": "List of files in /usr that have Linux capabilities set (or a prompt to install tooling)",
+    "hints": [
+      "getcap reads capabilities, setcap sets them, capsh inspects/manipulates them",
+      "Think 'what ONE power does this need?' instead of 'give it root'",
+      "ping with cap_net_raw and no SUID bit is the textbook least-privilege example",
+      "In containers/K8s: drop ALL capabilities, then add back only what's required"
+    ],
+    "next_steps": [
+      "🎯 Phase 2 nearly complete - capabilities round out the privilege model",
+      "Task 081: Phase 3 - Network Security begins",
+      "Task 155: Privilege escalation hunting (SUID + capabilities + sudo)"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_047", "iam_059"],
+    "wsl_compatible": true,
+    "wsl_notes": "Capabilities work in WSL2 (real Linux kernel). libcap2-bin may need installing (sudo apt install libcap2-bin) for getcap/setcap/capsh. The ping example may differ depending on your distro's configuration."
+  }
+]

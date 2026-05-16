@@ -1,0 +1,668 @@
+[
+  {
+    "task_id": "ir_191",
+    "concept_id": "incident_response",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 191,
+    "title": "Incident Response Methodology",
+    "what": "Understand the incident response lifecycle: Preparation, Identification, Containment, Eradication, Recovery, and Lessons Learned (PICERL). Map this framework to practical Linux actions and understand why order matters.",
+    "why": "Responding to an incident without a methodology produces chaos — evidence is destroyed, attackers are tipped off, systems are recovered before they are understood. A structured methodology makes the difference between a successful response and a costly, inconclusive one.",
+    "when": "Before any incident response activity. During preparation (define your playbooks). When an alert fires. After every incident (lessons learned drives the next preparation phase).",
+    "core_principle": "Contain First, Understand Second, Recover Third — The instinct to fix everything immediately destroys evidence and may not even stop the attack. Contain the damage, collect evidence, then recover.",
+    "career_relevance": {
+      "cloud_security": "Cloud IR follows the same PICERL framework, adapted to cloud-native evidence (logs, snapshots, trail data).",
+      "security_engineer": "IR methodology is foundational security-engineering knowledge. Interviews regularly include IR scenario questions.",
+      "devsecops": "Pipeline compromise, supply-chain incidents, and container compromises all follow this framework."
+    },
+    "instruction": "Map PICERL to practical Linux actions:\n\n**Preparation (before an incident):**\n1. Baselines ready: `sha256sum /etc/passwd /etc/shadow /etc/sudoers > /tmp/baseline.sha256`\n2. Network state documented: `ss -tnp state established > /tmp/network_baseline.txt`\n3. Service inventory: `systemctl list-units --type=service --state=running > /tmp/services_baseline.txt`\n\n**Identification (is this actually an incident?):**\n4. Check alerts: auth.log failures, unexpected processes, new listening ports\n5. Gather initial indicators: `who && last -n 20 && ss -tnp state established 2>/dev/null`\n\n**Containment (stop the bleeding — PRESERVE EVIDENCE FIRST):**\n6. Isolate network (if needed): `sudo iptables -I INPUT -j DROP && sudo iptables -I OUTPUT -j DROP` (extreme — understand before using)\n7. Lock compromised account: `sudo usermod -L <username>` — do NOT delete\n\n**Eradication (remove the threat):**\n8. Only after evidence is preserved and scope is understood\n9. Identify persistence mechanisms: cron, systemd services, .bashrc modifications, SUID backdoors\n\n**Recovery (restore to known-good):**\n10. From clean golden image or verified-clean state — not just 'looks OK'\n\n**Lessons Learned:**\n11. Write the post-incident report within 72 hours\n12. Update detection and prevention based on what was missed\n\n13. Cleanup: `rm -f /tmp/baseline.sha256 /tmp/network_baseline.txt /tmp/services_baseline.txt`",
+    "command_hint": "who && last -n 10 && ss -tnp state established 2>/dev/null | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Primary identification source — authentication events",
+        "security_significance": "First log to check in most Linux incidents",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/",
+        "purpose": "Live process and network state — volatile evidence",
+        "security_significance": "Must be collected before containment actions, as they may disrupt the attacker and cause them to clean up",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Evidence collection must happen BEFORE containment actions — containment disrupts the attacker and they may clean up",
+      "Deleting a compromised account destroys evidence; locking it preserves the footprint",
+      "The order of PICERL is not optional — skipping steps compounds the incident",
+      "Lessons Learned closes the loop — without it, the same incident happens again"
+    ],
+    "common_mistakes": [
+      "Jumping straight to eradication (rebuilding the server) before collecting evidence",
+      "Deleting compromised accounts instead of locking them",
+      "Announcing the incident to the attacker before containment (they clean up immediately)",
+      "Skipping lessons learned — the most value-generating step that is most often skipped"
+    ],
+    "industry_standards": [
+      "NIST 800-61: Computer Security Incident Handling Guide — the canonical PICERL reference",
+      "SANS Incident Response Methodology",
+      "MITRE ATT&CK: technique identification during identification phase"
+    ],
+    "verification_command": "echo 'PICERL: Preparation Identification Containment Eradication Recovery LessonsLearned'",
+    "expected_output": "The six-phase framework — the mental model for every incident response",
+    "hints": [
+      "PICERL is the order, and the order matters — especially Contain before Eradicate",
+      "Preserve first: collect volatile evidence (memory, connections, processes) before any containment action",
+      "Lock accounts, do not delete — deletion destroys evidence and is irreversible",
+      "Lessons Learned drives Preparation for the next incident — it is the feedback loop"
+    ],
+    "next_steps": [
+      "Task 192: Evidence collection and preservation",
+      "Task 193: Forensic investigation techniques",
+      "Task 200: Final capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["auto_189", "netsec_116", "hardening_169"],
+    "wsl_compatible": true,
+    "wsl_notes": "IR methodology is conceptual — fully applicable in WSL2. The practical commands (who, last, ss, iptables) all work. Containment commands (iptables -j DROP) are safe to test in WSL2's isolated network."
+  },
+  {
+    "task_id": "ir_192",
+    "concept_id": "evidence_collection",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 192,
+    "title": "Evidence Collection and Preservation",
+    "what": "Apply the order of volatility to systematically collect evidence from a potentially-compromised system: running processes, network connections, logged-in users, recent logins, open files, and system state — before anything is lost.",
+    "why": "Evidence is either collected or lost — there is no in-between. Running processes vanish when the system is rebooted. Network connections close when the attacker is alerted. The order of volatility defines what to collect first. Getting this right is what makes an investigation possible.",
+    "when": "At the start of any incident response. When investigating a potentially-compromised system. Before any containment actions that might change system state. During forensic investigation of a live system.",
+    "core_principle": "Collect in Order of Volatility — The most volatile evidence (running processes, connections) disappears first. Collect in reverse order of persistence: live state → logs → disk — never the other way around.",
+    "career_relevance": {
+      "cloud_security": "Cloud IR evidence collection (instance snapshots, flow logs, CloudTrail) follows the same volatility ordering.",
+      "security_engineer": "Evidence collection is a core IR skill. Getting the order wrong means arriving at an investigation with no evidence.",
+      "devsecops": "Container incident response requires collecting evidence from a running container before terminating it — same principle."
+    },
+    "instruction": "Systematic evidence collection — work through all steps and save output:\n```\nmkdir -p /tmp/ir_evidence\nCD=/tmp/ir_evidence\n\necho \"=== Evidence Collection: $(date) ==\" | tee $CD/collection_log.txt\necho \"Host: $(hostname)\" | tee -a $CD/collection_log.txt\n\n# ORDER OF VOLATILITY — most volatile first\n\n# 1. Running processes (disappear on reboot or attacker cleanup)\nps auxf > $CD/01_processes.txt && echo \"[OK] Processes\" | tee -a $CD/collection_log.txt\n\n# 2. Network connections (close when attacker is tipped off)\nss -tnup > $CD/02_network_connections.txt 2>/dev/null\nss -tnp state established >> $CD/02_network_connections.txt 2>/dev/null\necho \"[OK] Network connections\" | tee -a $CD/collection_log.txt\n\n# 3. Logged-in users\nwho > $CD/03_logged_in_users.txt\nw >> $CD/03_logged_in_users.txt\necho \"[OK] Logged-in users\" | tee -a $CD/collection_log.txt\n\n# 4. Listening ports and owning processes\nsudo ss -tlnp > $CD/04_listening_ports.txt 2>/dev/null\necho \"[OK] Listening ports\" | tee -a $CD/collection_log.txt\n\n# 5. Environment and routing\nenv > $CD/05_environment.txt\nip route > $CD/05_routing.txt\nip -br addr > $CD/05_interfaces.txt\necho \"[OK] Network config\" | tee -a $CD/collection_log.txt\n\n# 6. Recent logins and failures (less volatile — in logs)\nlast -n 50 > $CD/06_recent_logins.txt\nsudo lastb -n 20 > $CD/06_failed_logins.txt 2>/dev/null\necho \"[OK] Login history\" | tee -a $CD/collection_log.txt\n\n# 7. Auth log (persists but can be rotated/deleted)\nsudo cp /var/log/auth.log $CD/07_auth_log.txt 2>/dev/null && echo \"[OK] auth.log\"\n\n# 8. Cron jobs (persistence mechanisms)\ncrontab -l > $CD/08_user_cron.txt 2>/dev/null\nls /etc/cron* > $CD/08_system_cron.txt 2>/dev/null\necho \"[OK] Cron\" | tee -a $CD/collection_log.txt\n\necho \"\" && echo \"Evidence in: $CD\" && ls -la $CD/\n```\nRun the collection: paste the above into your terminal.\nThen review: `cat /tmp/ir_evidence/collection_log.txt && ls -la /tmp/ir_evidence/`\nCleanup: `rm -rf /tmp/ir_evidence`",
+    "command_hint": "ps auxf | head -10 && ss -tnp state established 2>/dev/null | head -5 && who",
+    "filesystem_paths": [
+      {
+        "path": "/proc/",
+        "purpose": "Live process and system state — the most volatile evidence source",
+        "security_significance": "Process memory, open files, network sockets — all disappear on process termination or reboot",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Authentication events — less volatile, but can be tampered by root",
+        "security_significance": "The timeline of access events; copy it early before it is cleared",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The attacker may be watching — containment actions (killing processes, blocking IPs) alert them to clean up",
+      "Evidence collected from a live system is more volatile but more complete than from disk alone",
+      "The collection log itself is evidence — timestamp and hash every collected artefact",
+      "Never collect evidence to the suspect system's own disk — it may be tampered"
+    ],
+    "common_mistakes": [
+      "Rebooting the system first — all running process and connection evidence is gone",
+      "Collecting logs before live state — live state vanishes faster",
+      "Writing evidence files to the suspect system — attacker may delete them",
+      "Not timestamping the collection — forensic timelines require knowing when evidence was collected"
+    ],
+    "industry_standards": [
+      "RFC 3227: Guidelines for Evidence Collection and Archiving — defines order of volatility",
+      "NIST 800-86: Guide to Integrating Forensic Techniques into Incident Response",
+      "SANS FOR508: Advanced Incident Response — evidence collection methodology"
+    ],
+    "verification_command": "echo 'Volatility order: processes > connections > users > env > logs > disk'",
+    "expected_output": "The collection order — the mental model for evidence preservation",
+    "hints": [
+      "Order of volatility: running processes → connections → users → environment → logs → disk",
+      "Collect to an external medium or a trusted network share, not to the suspect system",
+      "Timestamp every collection step — forensic timelines depend on it",
+      "Never alert the attacker before you have collected volatile evidence"
+    ],
+    "next_steps": [
+      "Task 193: Forensic investigation techniques",
+      "Task 194: Malware identification and analysis",
+      "Task 200: Final capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 16,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["ir_191"],
+    "wsl_compatible": true,
+    "wsl_notes": "Evidence collection works fully in WSL2. The volatile evidence set is smaller than on a real server, but the collection methodology and ordering are identical. Practice the discipline of collecting in volatility order."
+  },
+  {
+    "task_id": "ir_193",
+    "concept_id": "forensic_investigation",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 193,
+    "title": "Forensic Investigation Techniques",
+    "what": "Apply forensic investigation techniques to a simulated compromise: build a timeline from logs and filesystem metadata, identify persistence mechanisms, trace attacker activity, and distinguish attacker artefacts from legitimate system activity.",
+    "why": "Forensic investigation is what turns 'something happened' into 'here is exactly what happened, how, and what was affected'. Without this skill, incidents are contained but not understood — and what is not understood repeats.",
+    "when": "After evidence is collected. During any confirmed or suspected compromise. When building the incident report. When determining scope (what was accessed/exfiltrated?).",
+    "core_principle": "Build the Timeline — Forensics is the discipline of ordering evidence into a defensible, evidence-backed timeline. Every finding must be tied to evidence, not assumption.",
+    "career_relevance": {
+      "cloud_security": "Cloud forensics (CloudTrail analysis, VPC flow log investigation, snapshot analysis) follows this same timeline-building methodology.",
+      "security_engineer": "Forensic investigation is a defining IR skill. Building a timeline from fragmented evidence is what separates competent from expert.",
+      "devsecops": "Pipeline and container compromise investigations use this same methodology."
+    },
+    "instruction": "Practice forensic investigation techniques:\n\n**1. Timeline reconstruction from logs:**\n```\n# Extract timestamped auth events and sort them\nsudo grep -E 'sshd|sudo|su' /var/log/auth.log 2>/dev/null \\\n  | tail -50 | sort | head -20\n```\n\n**2. Find recently modified files (attacker may have planted files):**\n```\n# Files modified in the last 24 hours in sensitive locations\nfind /etc /usr/bin /usr/sbin /tmp /var/tmp -mtime -1 -type f 2>/dev/null | head -15\n```\n\n**3. Find recently created user accounts:**\n```\n# Accounts created in last 7 days (new line added to passwd recently)\nfind /etc -name passwd -newer /etc/group 2>/dev/null && echo 'passwd newer than group — possible new account'\n```\n\n**4. Identify persistence mechanisms:**\n```\n# Cron jobs for all users\nfor u in $(cut -d: -f1 /etc/passwd); do \n  crontab -l -u $u 2>/dev/null | grep -v '^#' | grep -q . && echo \"$u has cron\"\ndone\n\n# Unexpected SUID binaries\nfind / -xdev -perm -4000 -type f 2>/dev/null | grep -vE '^/usr/bin|^/bin|^/usr/sbin|^/sbin|^/usr/lib'\n\n# Modified .bashrc files\nfind /home /root -name '.bashrc' -newer /etc/passwd 2>/dev/null\n```\n\n**5. Network forensics — who was the system talking to?**\n```\n# Recent DNS queries (if logging is configured)\nsudo grep 'named\\|bind\\|dnsmasq' /var/log/syslog 2>/dev/null | tail -10\n\n# Connections from auth log IPs\nsudo grep 'Accepted' /var/log/auth.log 2>/dev/null | grep -oE 'from [0-9.]+' | sort -u\n```\n\n**6. Build a mini-timeline:** for each finding, note the timestamp and what it indicates. Arrange in chronological order.",
+    "command_hint": "find /etc /tmp /var/tmp -mtime -1 -type f 2>/dev/null | head -10 && sudo grep 'Accepted' /var/log/auth.log 2>/dev/null | tail -5",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Primary timeline source for authentication and privilege events",
+        "security_significance": "Every access, escalation, and authentication attempt is timestamped here",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/",
+        "purpose": "Configuration changes indicate persistence or lateral movement",
+        "security_significance": "Recently modified files in /etc may indicate attacker configuration changes",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Filesystem timestamps (mtime, ctime, atime) can be forged — corroborate with log timestamps",
+      "Persistence mechanisms (cron, SUID backdoors, .bashrc modifications) outlast the initial access",
+      "The attacker's source IPs from Accepted logins are targets for threat intelligence lookup",
+      "Finding the first indicator is the key — work backwards from the known compromise to find the initial access"
+    ],
+    "common_mistakes": [
+      "Starting the investigation from the wrong end (the symptom rather than the initial access)",
+      "Trusting filesystem timestamps without log corroboration",
+      "Not checking all persistence mechanisms — missing one means the attacker remains",
+      "Building a timeline of observations instead of a timeline of attacker actions"
+    ],
+    "industry_standards": [
+      "NIST 800-86: Integrating Forensic Techniques into Incident Response",
+      "SANS FOR508: Advanced Incident Response and Threat Hunting",
+      "MITRE ATT&CK: Technique identification during forensic analysis"
+    ],
+    "verification_command": "find /tmp /var/tmp -mtime -1 -type f 2>/dev/null | wc -l",
+    "expected_output": "Count of files modified in the last 24 hours in temp directories — any unexpected files are findings",
+    "hints": [
+      "Work from the known compromise backwards to find initial access — not forward from the initial alert",
+      "Every finding needs a timestamp — the timeline is the deliverable, not a list of findings",
+      "Check ALL persistence locations: cron, SUID, .bashrc, /etc/profile.d/, systemd services",
+      "Corroborate filesystem timestamps with log timestamps — they can be forged independently"
+    ],
+    "next_steps": [
+      "Task 194: Malware identification and analysis",
+      "Task 195: Threat hunting",
+      "Task 200: Final capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["ir_192", "netsec_111"],
+    "wsl_compatible": true,
+    "wsl_notes": "All forensic investigation techniques work in WSL2. The evidence set on a quiet WSL system will be sparse, but the methodology — timeline building, persistence hunting, log analysis — transfers directly to real incident investigations."
+  },
+  {
+    "task_id": "ir_194",
+    "concept_id": "malware_analysis",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 194,
+    "title": "Malware Identification and Analysis",
+    "what": "Identify indicators of compromise (IOCs) from a compromised Linux system: suspicious processes, unexpected network connections, planted backdoors, and persistence mechanisms. Use Linux tools to characterise a suspicious binary without executing it.",
+    "why": "When you find something suspicious, you need to understand what it is before you act. Executing an unknown binary on a compromised system is how you make the incident worse. Understanding the tools for safe analysis — strings, file, lsof, /proc inspection — lets you characterise a threat without detonating it.",
+    "when": "When a suspicious process or file is found during IR. When investigating an alert about unusual system behaviour. When triaging a potential compromise before escalating to a malware analyst.",
+    "core_principle": "Characterise Before You Detonate — Never execute an unknown binary on a production or forensic system. Use passive analysis to characterise it first.",
+    "career_relevance": {
+      "cloud_security": "Cloud workload protection (CrowdStrike, SentinelOne on cloud instances) automates this — but you need to understand what it is detecting and why.",
+      "security_engineer": "First-stage malware triage is a real IR skill. Knowing what tools to use and what to look for is expected.",
+      "devsecops": "Container runtime security detects anomalous process behaviour — the same patterns this task covers."
+    },
+    "instruction": "Practice malware identification techniques on safe targets:\n\n**1. Characterise a binary without executing it:**\n```\n# What type of file is it?\nfile /usr/bin/ls /usr/bin/sudo /bin/bash\n\n# What strings does it contain? (URLs, IPs, suspicious strings)\nstrings /usr/bin/ls | grep -iE 'http|ftp|/tmp|exec|shell' | head -10\n\n# What libraries does it need?\nldd /usr/bin/ls | head -10\n```\n\n**2. Inspect a running suspicious process via /proc:**\n```\n# Pick any process PID for practice (use $$=current shell)\nMYPID=$$\nls -la /proc/$MYPID/exe     # what binary is actually running?\ncat /proc/$MYPID/cmdline | tr '\\0' ' '; echo  # exact command line\nls /proc/$MYPID/fd/ | wc -l  # how many file descriptors open?\n```\n\n**3. Find processes with no associated file (deleted binary - common malware tactic):**\n```\nls -la /proc/*/exe 2>/dev/null | grep deleted | head -5 || echo 'no deleted binaries running'\n```\n\n**4. Check open files and network connections for a suspicious process:**\n```\n# Using lsof (install if needed: apt install lsof)\nsudo lsof -p $$ 2>/dev/null | head -10\n```\n\n**5. Identify IOC patterns:**\n   - Process name that looks like a system binary but is in /tmp\n   - Network connection to unusual port or IP\n   - Binary with no associated package (`dpkg -S /path/to/binary`)\n   - File with SUID bit in unexpected location\n   - Process running as root with an unusual name",
+    "command_hint": "file /usr/bin/sudo && strings /usr/bin/sudo | grep -iE 'http|/tmp|exec' | head -5 && ls -la /proc/$$/exe",
+    "filesystem_paths": [
+      {
+        "path": "/proc/[PID]/exe",
+        "purpose": "Symlink to the actual binary running as this process",
+        "security_significance": "A process whose exe shows (deleted) was running from a file that has been removed — common malware evasion",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/[PID]/cmdline",
+        "purpose": "Exact command line the process was started with",
+        "security_significance": "Cannot be spoofed as easily as the process name; shows real arguments including any scripts or payloads",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A process running from a deleted binary (/proc/PID/exe shows (deleted)) is a classic malware evasion technique",
+      "strings on a binary reveals embedded URLs, IPs, commands, and credentials without executing it",
+      "dpkg -S /path shows which package owns a binary — if none, it is not from a package manager",
+      "ldd shows library dependencies — a statically-compiled binary is unusual and suspicious"
+    ],
+    "common_mistakes": [
+      "Executing unknown binaries on the compromised system to 'see what they do'",
+      "Only checking process names — process names are trivially spoofable, /proc/PID/exe is not",
+      "Not checking `dpkg -S` — any binary not owned by a package is suspicious",
+      "Treating absence of malware as evidence of no compromise — advanced malware avoids files entirely"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1055: Process Injection (detected via /proc analysis)",
+      "MITRE ATT&CK T1070.004: Indicator Removal — Unlink Process from Binary",
+      "NIST 800-83: Guide to Malware Incident Prevention and Handling"
+    ],
+    "verification_command": "ls -la /proc/$$/exe && cat /proc/$$/cmdline | tr '\\0' ' '; echo",
+    "expected_output": "The actual binary path for your current shell process and its command line",
+    "hints": [
+      "/proc/PID/exe shows the true binary — (deleted) means the malware deleted the file after loading it into memory",
+      "strings + grep for http/tmp/exec is a fast triage for embedded malicious strings",
+      "dpkg -S /path/to/binary — if it has no package, it is not from the package manager",
+      "Never execute an unknown binary on a forensic or production system — characterise passively"
+    ],
+    "next_steps": [
+      "Task 195: Threat hunting",
+      "Task 196: Medium review — incident response",
+      "Task 200: Final capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["ir_193", "foundation_037"],
+    "wsl_compatible": true,
+    "wsl_notes": "All malware identification techniques work in WSL2. The (deleted) binary check is particularly interesting to test: start a process, delete the binary, check /proc/PID/exe. file, strings, ldd, and lsof all work identically."
+  },
+  {
+    "task_id": "ir_195",
+    "concept_id": "threat_hunting",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 195,
+    "title": "Threat Hunting",
+    "what": "Apply proactive threat hunting: assume a system may be compromised even without an alert, and systematically hunt for indicators of compromise using hypothesis-driven queries across processes, network, persistence, and identity layers.",
+    "why": "Reactive IR waits for alerts. Threat hunting proactively searches for compromise that has not yet triggered an alert — the attacker who is present but not yet detected. Most advanced attacks are detected through hunting, not alerting, because attackers specifically design to avoid detection.",
+    "when": "Periodically on any system handling sensitive data. When intelligence suggests a threat actor is targeting your sector. After a peer organisation reports a compromise using a specific technique. As part of a regular security operations programme.",
+    "core_principle": "Assume Breach, Hunt Systematically — Threat hunting starts with the hypothesis 'this system may already be compromised'. Work the hypothesis systematically before declaring it false.",
+    "career_relevance": {
+      "cloud_security": "Cloud threat hunting (hunting through CloudTrail, VPC flow logs, CloudWatch) uses the same hypothesis-driven approach at cloud scale.",
+      "security_engineer": "Threat hunting is the frontier of detection engineering. Demonstrating this skill in an interview distinguishes candidates.",
+      "devsecops": "Hunting for pipeline and supply-chain compromises follows this same systematic hypothesis-driven methodology."
+    },
+    "instruction": "Conduct a structured threat hunt:\n\n**Hypothesis 1: An attacker has established persistence via a cron job**\n```\n# Hunt: look for cron jobs that run from /tmp, /dev/shm, or home directories\nfor u in $(cut -d: -f1 /etc/passwd); do\n    crontab -l -u $u 2>/dev/null | grep -vE '^#|^$' | grep -E '/tmp|/dev/shm|/home|curl|wget|bash -i' \\\n        && echo \"  [HUNT HIT] suspicious cron for $u\"\ndone\necho 'Cron hunt complete'\n```\n\n**Hypothesis 2: An attacker added an authorised SSH key for persistence**\n```\n# Hunt: find all authorized_keys files and their contents\nfind /home /root -name 'authorized_keys' 2>/dev/null | while read f; do\n    echo \"=== $f ===\"\n    cat \"$f\" | awk '{print $NF, substr($0,1,40)}' # show comment and key start\ndone\n```\n\n**Hypothesis 3: A SUID backdoor was planted**\n```\n# Hunt: SUID binaries outside standard system directories\nfind / -xdev -perm -4000 -type f 2>/dev/null \\\n    | grep -vE '^/usr/bin|^/bin|^/usr/sbin|^/sbin|^/usr/lib|^/usr/lib64'\n```\n\n**Hypothesis 4: A new privileged account was created**\n```\n# Hunt: accounts created after a reference date (use your system install date)\nsudo awk -F: '$3 >= 1000 && $3 != 65534 {print $1}' /etc/passwd\n# Cross-reference with /etc/shadow creation date and login history\nlast | grep -v 'wtmp\\|^$' | tail -20\n```\n\n**Hypothesis 5: Outbound connections to unexpected destinations**\n```\n# Hunt: established connections, grouped by remote IP\nss -tn state established | awk 'NR>1{print $5}' | cut -d: -f1 | sort | uniq -c | sort -rn\n```\n\n**Document your hunt:** for each hypothesis — evidence searched, result (confirmed / not found), and confidence level.",
+    "command_hint": "find / -xdev -perm -4000 -type f 2>/dev/null | grep -vE '^/usr/bin|^/bin|^/usr/sbin|^/sbin|^/usr/lib'",
+    "filesystem_paths": [
+      {
+        "path": "~/.ssh/authorized_keys",
+        "purpose": "SSH key persistence target — a new key here grants permanent access",
+        "security_significance": "Any unexpected key in authorized_keys is a confirmed persistence mechanism",
+        "is_critical": true
+      },
+      {
+        "path": "/tmp",
+        "purpose": "Common malware staging and execution directory",
+        "security_significance": "Cron jobs or scripts running from /tmp are highly suspicious — legitimate software rarely does this",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Threat hunting finds what alerting misses — the attacker specifically designed to avoid your alerts",
+      "Each hypothesis is either confirmed (immediate incident) or not found (evidence it did not happen, not proof)",
+      "An authorized_keys entry you cannot attribute is a confirmed incident — it must be removed and investigated",
+      "SUID binaries outside system directories are always findings — there is no legitimate reason for them"
+    ],
+    "common_mistakes": [
+      "Treating 'not found' as 'definitively not present' — absence of evidence is not evidence of absence",
+      "Hunting without hypotheses — random searching is inefficient",
+      "Not documenting the hunt — an undocumented hunt cannot be repeated or improved",
+      "Stopping at the first confirmed finding — there may be multiple persistence mechanisms"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK: threat hunt hypotheses derived from technique categories",
+      "NIST 800-53 SI-4: System Monitoring (threat hunting satisfies this)",
+      "SANS FOR508: Advanced Incident Response and Threat Hunting"
+    ],
+    "verification_command": "find / -xdev -perm -4000 -type f 2>/dev/null | grep -vE '^/usr/bin|^/bin|^/usr/sbin|^/sbin|^/usr/lib' | wc -l",
+    "expected_output": "0 on a clean system — any non-zero count is a finding to investigate",
+    "hints": [
+      "Hypotheses come from threat intelligence and MITRE ATT&CK — start from 'what would this attacker do'",
+      "Document: hypothesis → evidence searched → result → confidence — the process must be reproducible",
+      "Multiple hypotheses, worked independently, provide coverage breadth",
+      "Not found ≠ clean — it means you did not find evidence of THIS technique in THIS data set"
+    ],
+    "next_steps": [
+      "Task 196: Medium review — incident response",
+      "Task 197: Post-incident reporting",
+      "Task 200: Final capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["ir_193", "ir_194"],
+    "wsl_compatible": true,
+    "wsl_notes": "All threat hunting techniques work in WSL2. On a quiet WSL system, most hunts will return 'not found' — which is itself practice in interpreting negative results. The hypothesis-driven methodology transfers directly to real production investigations."
+  },
+  {
+    "task_id": "ir_196",
+    "concept_id": "incident_response",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 196,
+    "title": "Medium Review: Incident Response",
+    "what": "Review incident response as an integrated discipline — PICERL methodology, evidence collection in volatility order, forensic timeline building, malware identification, and threat hunting — by working through a structured incident scenario.",
+    "why": "IR disciplines were learned individually; reviewing them together, well-spaced, confirms you can execute an end-to-end response — from initial alert through investigation to findings — as an integrated process rather than isolated techniques.",
+    "when": "Before the Phase 7 capstone. Interview practical preparation for IR scenario questions. Regular IR capability refreshes.",
+    "core_principle": "IR Is a Process — Individual techniques matter; executing them in the right order and at the right time matters more. Review the whole process.",
+    "career_relevance": {
+      "cloud_security": "Cloud IR scenario questions are common in interviews. Demonstrating a structured process is the differentiator.",
+      "security_engineer": "Fluent IR execution is expected at senior level. This review confirms it.",
+      "devsecops": "Pipeline and container incident response follows this same process."
+    },
+    "instruction": "Scenario: 'Your monitoring script detected a new listening port on port 4444. Walk through the full IR process.'\n\n**Identification:**\n1. Confirm the finding: `ss -tlnp 2>/dev/null | grep ':4444 ' || echo 'port 4444 not found (good)'`\n2. Identify the owning process: `sudo ss -tlnp 2>/dev/null | grep ':4444 '` (check the process field)\n3. Characterise it: `file /proc/<PID>/exe 2>/dev/null && cat /proc/<PID>/cmdline | tr '\\0' ' '; echo`\n\n**Evidence collection (before containment):**\n4. Process state: `ps aux | grep <PID>`\n5. Network connections: `ss -tnp 2>/dev/null | grep <PID>`\n6. Open files: `sudo lsof -p <PID> 2>/dev/null | head -10`\n7. Auth log context: `sudo grep 'sudo\\|su\\|ssh' /var/log/auth.log 2>/dev/null | tail -20`\n\n**Threat hunt (is there more?):**\n8. SUID backdoors: `find / -xdev -perm -4000 2>/dev/null | grep -vE '/usr/bin|/bin|/sbin|/usr/lib'`\n9. Cron persistence: `for u in $(cut -d: -f1 /etc/passwd); do crontab -l -u $u 2>/dev/null | grep -v '^#'; done`\n10. Authorised keys: `find /home /root -name authorized_keys 2>/dev/null | xargs cat 2>/dev/null`\n\n**Containment:**\n11. Lock suspected compromised account: `sudo usermod -L <username>` (do NOT delete)\n\n**Timeline (build from your evidence):**\n12. What happened first? Second? What is the earliest indicator?\n\n**Summary (4 sentences):** Initial finding, evidence collected, hypotheses tested, recommended next step.",
+    "command_hint": "ss -tlnp 2>/dev/null | grep ':4444 ' || echo 'no process on port 4444 — simulation only' && find / -xdev -perm -4000 2>/dev/null | grep -vE '/usr/bin|/bin|/sbin|/usr/lib'",
+    "filesystem_paths": [
+      {
+        "path": "/proc/",
+        "purpose": "The primary evidence source for live process investigation",
+        "security_significance": "exe, cmdline, fd, and maps in /proc/PID reveal everything about a running process without executing it",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A listening port on 4444 (nc/netcat default) is a strong compromise indicator",
+      "Containment (locking the account) comes after evidence collection, not before",
+      "The timeline is the output of IR — it must be evidence-backed and ordered",
+      "Multiple persistence mechanisms often coexist — finding one means looking for more"
+    ],
+    "common_mistakes": [
+      "Jumping straight to containment without collecting evidence first",
+      "Stopping after finding the initial indicator without hunting for additional persistence",
+      "Not building the timeline — observations without chronological ordering are not forensics"
+    ],
+    "industry_standards": [
+      "NIST 800-61: PICERL framework",
+      "SANS incident response methodology",
+      "MITRE ATT&CK: technique identification"
+    ],
+    "verification_command": "ss -tlnp 2>/dev/null | grep ':4444 ' && echo 'WARNING: port 4444 is listening' || echo 'No port 4444 listener (expected on a clean system)'",
+    "expected_output": "No port 4444 listener on a clean system — practise the scenario using the methodology regardless",
+    "hints": [
+      "PICERL order: Identify first, then Collect evidence, then Contain — never contain before collecting",
+      "4444 is the netcat default — any process on this port warrants immediate investigation",
+      "A four-sentence summary (finding, evidence, hypotheses, next step) is the deliverable of this review",
+      "The absence of other persistence mechanisms is evidence — document it in the summary"
+    ],
+    "next_steps": [
+      "Task 197: Post-incident reporting",
+      "Task 198: Short review — Phase 7 final check",
+      "Task 200: Final capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "medium_review",
+    "prerequisites": ["ir_191", "ir_192", "ir_193", "ir_194", "ir_195"],
+    "wsl_compatible": true,
+    "wsl_notes": "All IR steps work in WSL2. Port 4444 is unlikely to be in use, so step 1 will return 'not found' — simulate the scenario by working through the methodology steps even without an actual finding."
+  },
+  {
+    "task_id": "ir_197",
+    "concept_id": "incident_response",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 197,
+    "title": "Post-Incident Reporting",
+    "what": "Write a professional post-incident report: the timeline, root cause, impact assessment, containment and recovery actions taken, and lessons learned — in a format suitable for management, legal, and technical audiences.",
+    "why": "An incident that is not reported is an incident that does not improve anything. The post-incident report is the mechanism by which an incident turns into prevention of the next one. It is also the legal and compliance record that demonstrates the organisation responded appropriately.",
+    "when": "Within 72 hours of incident containment. Whenever a reportable incident occurs. For compliance evidence. To share lessons with the broader security team.",
+    "core_principle": "The Report Is the Value — An incident produces a response. The response produces a report. The report produces improvement. Without the report, the incident produces only cost.",
+    "career_relevance": {
+      "cloud_security": "Cloud incident reports are often regulatory requirements. The format and quality of the report reflects on the security programme.",
+      "security_engineer": "Post-incident reports are deliverables that security engineers must write well under time pressure.",
+      "devsecops": "Pipeline and deployment incident reports follow this same structure and serve the same purpose."
+    },
+    "instruction": "Write a post-incident report for a simulated scenario:\n\n**Scenario:** An attacker gained SSH access to a server using a stolen credential, maintained persistence via an SSH key added to authorized_keys, and was detected 36 hours later by the new-account monitoring script.\n\n**Write the report using this structure:**\n```\nPOST-INCIDENT REPORT\n====================\nIncident ID:     IR-2026-001\nClassification:  Confidential\nDate:            [today]\nPrepared by:     [your name]\nStatus:          Closed\n\nEXECUTIVE SUMMARY\n  2-3 sentences: what happened, when it was detected, how it was contained.\n  Non-technical language — this section is for management.\n\nTIMELINE OF EVENTS\n  [date time] Initial access via stolen SSH credential from IP x.x.x.x\n  [date time] Attacker added SSH key to /home/[user]/.ssh/authorized_keys\n  [date time] Monitoring script detected new SSH key (36h after access)\n  [date time] Account locked, incident declared\n  [date time] Authorised key removed, password rotated, audit complete\n\nROOT CAUSE\n  Stolen credential from phishing email. Password reused from another service.\n  No MFA on SSH. Monitoring detected persistence, not initial access.\n\nIMPACT ASSESSMENT\n  Data accessed: [describe or 'under investigation']\n  Systems affected: [list]\n  Duration of compromise: approximately 36 hours\n\nCONTAINMENT AND RECOVERY ACTIONS\n  1. Locked compromised account immediately upon detection\n  2. Removed unauthorised SSH key from authorized_keys\n  3. Rotated SSH credentials for all accounts on the affected host\n  4. Reviewed all authorized_keys files across the environment\n  5. Rebuilt host from golden image\n\nLESSONS LEARNED\n  1. Detection gap: 36-hour dwell time before detection — MITIGATED BY: reduce monitoring interval to 1 hour\n  2. Prevention gap: no MFA on SSH — MITIGATED BY: implement MFA on all SSH access\n  3. Prevention gap: password reuse — MITIGATED BY: credential stuffing detection, enforce unique passwords\n\nRECOMMENDATIONS\n  Priority 1 (immediate): Enable MFA on SSH for all privileged accounts\n  Priority 2 (1 week): Reduce monitoring script check interval from 24h to 1h\n  Priority 3 (1 month): Deploy credential stuffing detection at perimeter\n```\n\nWrite your version of this report. The quality of the narrative and the specificity of the recommendations are the assessment criteria.",
+    "command_hint": "echo 'Post-incident report writing exercise — no commands needed, write the narrative'",
+    "filesystem_paths": [
+      {
+        "path": "~/.ssh/authorized_keys",
+        "purpose": "The persistence mechanism in the scenario",
+        "security_significance": "This file is the attacker's backdoor — its inspection is a core part of the investigation",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "The lessons learned section must produce concrete changes — vague lessons do not improve security",
+      "The timeline must be evidence-backed — every timestamp must be tied to a log entry or artefact",
+      "Impact assessment must be honest — 'under investigation' is better than false reassurance",
+      "The 36-hour dwell time is itself a finding — it must appear in lessons learned"
+    ],
+    "common_mistakes": [
+      "Vague recommendations ('improve monitoring') instead of specific ones ('reduce check interval to 1 hour')",
+      "An executive summary full of technical jargon — management needs plain language",
+      "A timeline with gaps — every event should be backed by evidence",
+      "Lessons learned that describe what happened rather than what will change"
+    ],
+    "industry_standards": [
+      "NIST 800-61: Incident reporting requirements and report structure",
+      "GDPR Article 33: 72-hour breach notification requirement",
+      "ISO 27001 A.16.1.6: Learning from information security incidents",
+      "PCI-DSS 12.10.6: Incident response plan updates based on lessons learned"
+    ],
+    "verification_command": "echo 'Report quality criteria: specific timeline, evidence-backed, non-technical executive summary, concrete recommendations'",
+    "expected_output": "Your written post-incident report — the deliverable",
+    "hints": [
+      "Executive summary: 2-3 sentences, plain language, what/when/how — management reads only this",
+      "Timeline: evidence-backed, every timestamp from a log or artefact — not estimated",
+      "Recommendations: specific and actionable (reduce interval to 1h) not vague (improve monitoring)",
+      "Lessons Learned: each lesson must produce a concrete change — otherwise it is not a lesson"
+    ],
+    "next_steps": [
+      "Task 198: Short review — Phase 7 final check",
+      "Task 199: Phase 7 concepts consolidation",
+      "Task 200: Final capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 20,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["ir_196"],
+    "wsl_compatible": true,
+    "wsl_notes": "Report writing is fully applicable in WSL2 — no system commands needed. The post-incident report is a written deliverable."
+  },
+  {
+    "task_id": "ir_198",
+    "concept_id": "incident_response",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 198,
+    "title": "Short Review: Phase 7 Final Check",
+    "what": "A final rapid-fire review of all Phase 7 concepts — PICERL methodology, evidence collection in volatility order, forensic investigation, malware identification, threat hunting, and post-incident reporting — confirming readiness for the final capstone.",
+    "why": "The final capstone demands fluent execution of the full IR process. This check surfaces any gap while there is time to address it.",
+    "when": "Immediately before the final capstone. This task has one purpose.",
+    "core_principle": "Final Readiness — Every concept here appears in the capstone. Honest assessment now prevents surprises there.",
+    "career_relevance": {
+      "cloud_security": "IR capability is tested in cloud security interviews. Confident process recall signals readiness.",
+      "security_engineer": "IR fluency is expected. This review confirms it.",
+      "devsecops": "Incident response in DevSecOps environments is fast and process-driven. Recall must be instant."
+    },
+    "instruction": "Final 8-question check:\n\n1. Q: Six phases of PICERL? (Preparation, Identification, Containment, Eradication, Recovery, Lessons Learned)\n   Verify: `echo 'PICERL'`\n\n2. Q: Order of volatility — what to collect first? (running processes > connections > users > environment > logs > disk)\n\n3. Q: Why lock a compromised account instead of deleting it?\n   (Deleting destroys evidence; locking preserves it and is reversible)\n\n4. Q: Three commands to characterise a suspicious binary without executing it?\n   (file, strings, ldd — passive analysis only) Verify: `file /usr/bin/ls && strings /usr/bin/ls | wc -l`\n\n5. Q: What does a process whose /proc/PID/exe shows (deleted) indicate?\n   (The binary was deleted after loading — classic malware memory-only evasion)\n   Verify: `ls -la /proc/$$/exe`\n\n6. Q: Threat hunting hypothesis for SSH persistence?\n   (Hunt: find all authorized_keys files and audit each entry) Verify: `find /home /root -name authorized_keys 2>/dev/null | head -3`\n\n7. Q: What does the lessons learned section of a post-incident report produce?\n   (Concrete changes to Preparation — the feedback loop that prevents recurrence)\n\n8. Q: GDPR breach notification deadline?\n   (72 hours from becoming aware — to the supervisory authority)\n\nSelf-score: 8 questions; 7+ confident = proceed to capstone; below 7 = revisit flagged tasks.",
+    "command_hint": "echo 'PICERL' && ls -la /proc/$$/exe && find /home /root -name authorized_keys 2>/dev/null | head -3",
+    "filesystem_paths": [
+      {
+        "path": "/proc/[PID]/exe",
+        "purpose": "The (deleted) indicator — most important forensic /proc check",
+        "security_significance": "A deleted binary running in memory is the single strongest malware indicator from /proc",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "PICERL order is not optional — Contain before Eradicate, and Collect before Contain",
+      "Deleting a compromised account destroys evidence — always lock, never delete",
+      "A (deleted) /proc/PID/exe is an immediate confirmed compromise indicator"
+    ],
+    "common_mistakes": [
+      "Self-scoring too generously",
+      "Not verifying the answers against the commands",
+      "Below 7/8 and continuing anyway — take 30 minutes to revisit the weak tasks"
+    ],
+    "industry_standards": [
+      "NIST 800-61, RFC 3227, GDPR Article 33 — the IR legal and methodological framework"
+    ],
+    "verification_command": "ls -la /proc/$$/exe",
+    "expected_output": "The actual binary your shell is running — confirming /proc/exe inspection works",
+    "hints": [
+      "7+/8 = proceed to the capstone now",
+      "Below 7 = one or two tasks to re-read, then proceed",
+      "PICERL, volatility order, lock-not-delete, passive analysis, (deleted), hunt hypotheses, lessons learned, 72h — eight concepts, eight questions"
+    ],
+    "next_steps": [
+      "Task 199: Phase 7 concepts consolidation",
+      "Task 200: The final capstone"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["ir_191", "ir_192", "ir_193", "ir_194", "ir_195", "ir_196", "ir_197"],
+    "wsl_compatible": true,
+    "wsl_notes": "All verification commands work in WSL2."
+  },
+  {
+    "task_id": "ir_199",
+    "concept_id": "forensic_investigation",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 199,
+    "title": "Phase 7 Concepts Consolidation",
+    "what": "A final consolidation exercise: run a structured threat hunt on the current system, document findings (positive and negative), and write a one-page threat assessment — practising the core IR deliverable one last time before the capstone.",
+    "why": "The capstone will require building the full IR picture end-to-end. This consolidation exercise is the final practice run — producing a real deliverable (a threat assessment) from real data, under the same conditions as the capstone.",
+    "when": "Immediately before the final capstone. The last practice before the real thing.",
+    "core_principle": "One Last Practice — The capstone is not the place to discover the methodology is not fluent. This exercise confirms it is.",
+    "career_relevance": {
+      "cloud_security": "IR threat assessments are real deliverables. Producing one under time pressure is exactly what will be asked.",
+      "security_engineer": "A written threat assessment from a system investigation is the core IR work product.",
+      "devsecops": "Post-incident threat assessments for pipeline compromises follow this exact structure."
+    },
+    "instruction": "Run a structured threat hunt and write a threat assessment:\n\n**Hunt — work through each hypothesis:**\n```\necho '=== Threat Hunt: $(date) =='\n\n# H1: Persistence via cron\necho '--- H1: Cron persistence ---'\nfor u in $(cut -d: -f1 /etc/passwd); do\n  crontab -l -u $u 2>/dev/null | grep -vE '^#|^$' | grep -q . \\\n    && echo \"  [HIT] $u has cron entries\" \\\n    || true\ndone\necho '  H1 complete'\n\n# H2: SUID backdoor\necho '--- H2: SUID backdoor ---'\nHITS=$(find / -xdev -perm -4000 2>/dev/null | grep -vE '^/usr/bin|^/bin|^/usr/sbin|^/sbin|^/usr/lib' | wc -l)\n[ \"$HITS\" -eq 0 ] && echo '  [CLEAN] No SUID outside system dirs' || echo \"  [HIT] $HITS SUID file(s) in unexpected location\"\n\n# H3: Authorised SSH keys\necho '--- H3: SSH key persistence ---'\nfind /home /root -name authorized_keys 2>/dev/null | while read f;\n  do echo \"  Key file: $f ($(wc -l < $f) key(s))\"; done\n\n# H4: New regular accounts\necho '--- H4: Account inventory ---'\nawk -F: '$3>=1000 && $3!=65534 {print \"  Account: \"$1\" (UID \"$3\")\"}' /etc/passwd\n\n# H5: Listening services\necho '--- H5: Network exposure ---'\nss -tln | grep -cE '0.0.0.0|\\[::\\]'\necho \"  externally-exposed service(s)\"\n```\n\n**Write a one-page threat assessment:**\n```\nTHREAT ASSESSMENT\n=================\nHost: [hostname]   Date: [date]   Assessor: [you]\n\nHUNT SUMMARY\n  Hypotheses tested: 5\n  Confirmed findings: [N]\n  Not found: [list each]\n\nFINDINGS\n  [List each H1-H5 result with evidence]\n\nCONFIDENCE LEVEL\n  Based on this hunt, the system appears: [Clean / Possibly Compromised / Compromised]\n  Confidence: [High / Medium / Low]\n  Reason: [one sentence — what would change your confidence]\n\nRECOMMENDED NEXT STEPS\n  [Specific actions based on findings]\n```",
+    "command_hint": "find / -xdev -perm -4000 2>/dev/null | grep -vE '^/usr/bin|^/bin|^/sbin|^/usr/sbin|^/usr/lib' | wc -l",
+    "filesystem_paths": [
+      {
+        "path": "~/.ssh/authorized_keys",
+        "purpose": "H3 hunt target — SSH key persistence",
+        "security_significance": "Every key must be attributed — an unattributed key is a finding",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Negative results (not found) are valid findings — document them with confidence level",
+      "Not found ≠ clean — it means the specific technique was not found in this hunt",
+      "Confidence level is an honest self-assessment — Low means more data is needed before declaring clean"
+    ],
+    "common_mistakes": [
+      "Treating 'not found' as 'definitely clean' without stating confidence level",
+      "Not documenting negative results — they are evidence too",
+      "A threat assessment without a confidence level is not an assessment, it is an observation list"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK: hypothesis-driven hunt methodology",
+      "SANS FOR508: threat hunting methodology and documentation"
+    ],
+    "verification_command": "find / -xdev -perm -4000 2>/dev/null | grep -vE '^/usr/bin|^/bin|^/sbin|^/usr/sbin|^/usr/lib' | wc -l",
+    "expected_output": "0 on a clean system — document this as H2 result: [CLEAN] with HIGH confidence",
+    "hints": [
+      "Each negative result gets: [CLEAN] + confidence level + what would change your assessment",
+      "The confidence level is the most important part — it drives the recommended next steps",
+      "This is the last practice run — treat it seriously",
+      "The one-page assessment format is the capstone format — practise it here"
+    ],
+    "next_steps": [
+      "Task 200: The Final Capstone — Full Security Assessment"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 18,
+    "exposure_type": "short_review",
+    "prerequisites": ["ir_195", "ir_196", "ir_197", "ir_198"],
+    "wsl_compatible": true,
+    "wsl_notes": "Full threat hunt works in WSL2. All five hypotheses produce results. The threat assessment writing is fully applicable. On a clean WSL system, most hunts return [CLEAN] — practise documenting negative results with confidence levels."
+  },
+  {
+    "task_id": "ir_200",
+    "concept_id": "final_capstone",
+    "phase": 7,
+    "domain": "Incident Response & Forensics",
+    "sequence_number": 200,
+    "title": "FINAL CAPSTONE: Full Security Assessment — End-to-End",
+    "what": "The complete, final capstone of the entire curriculum: conduct a comprehensive security assessment integrating skills from all seven phases — Linux foundations, identity and access control, network security, data protection, system hardening, automation, and incident response — and produce a complete security posture report with an IR component.",
+    "why": "This is the culmination of 200 tasks and the full curriculum. It proves you can apply every skill from every phase as an integrated professional whole. The deliverable — a complete security posture report — is what a security engineer, cloud security engineer, or DevSecOps practitioner produces as a core work product. This is your graduation exercise.",
+    "when": "After completing the full curriculum. As a portfolio demonstration piece. For interview preparation. This is the professional benchmark.",
+    "core_principle": "Integration Is Mastery — Knowing individual skills is knowledge. Applying them together, correctly, under assessment conditions, producing a professional deliverable — that is mastery. This capstone demonstrates mastery.",
+    "career_relevance": {
+      "cloud_security": "This capstone directly mirrors a cloud security engineer's core responsibility: assess a workload's complete security posture across all layers and communicate findings professionally.",
+      "security_engineer": "The complete security posture report with an IR component is the definitive security-engineering deliverable. Producing it well is what gets you hired and promoted.",
+      "devsecops": "Automated pipeline security, combined with the ability to assess and report on the system's posture, is the DevSecOps ideal. This capstone is the manual demonstration of that capability."
+    },
+    "instruction": "Produce a complete security posture report with an IR component. Allow 45-60 minutes.\n\n**PART 1 — STATIC ASSESSMENT (all seven layers):**\n\nFoundations:\n- `uname -r && cat /etc/os-release | grep PRETTY && uptime`\n\nIdentity & Access:\n- `awk -F: '$3==0{print $1}' /etc/passwd`\n- `sudo awk -F: '$2==\"\"{print $1}' /etc/shadow 2>/dev/null`\n- `getent group sudo wheel 2>/dev/null`\n- `sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|passwordauth|maxauthtries'`\n\nNetwork:\n- `ss -tln | grep -cE '0.0.0.0|\\[::\\]'`\n- `sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies 2>/dev/null`\n\nData Protection:\n- `grep ENCRYPT_METHOD /etc/login.defs`\n- `echo | openssl s_client -connect github.com:443 2>/dev/null | grep -E 'Protocol|Cipher'`\n\nSystem Hardening:\n- `sudo lynis audit system --quick 2>/dev/null | grep -E 'Hardening index|Warning|Suggestion' | head -10`\n- `sysctl kernel.randomize_va_space kernel.dmesg_restrict 2>/dev/null`\n- `find / -xdev -perm -4000 -type f 2>/dev/null | wc -l`\n\nAutomation:\n- `systemctl is-active unattended-upgrades 2>/dev/null`\n- `sudo auditctl -l 2>/dev/null | wc -l`\n\nActivity:\n- `last -n 15 && sudo grep -E 'Failed|Accepted' /var/log/auth.log 2>/dev/null | tail -15`\n\n**PART 2 — THREAT HUNT:**\nRun hypotheses from task 199. Document each result.\n\n**PART 3 — THE DELIVERABLE:**\nWrite a complete security posture report:\n```\nCOMPREHENSIVE SECURITY POSTURE REPORT\n======================================\nSystem:    [hostname]\nDate:      [date]\nAssessor:  [your name]\nLynis:     [score]\n\n1. EXECUTIVE SUMMARY (3-4 sentences, non-technical)\n\n2. CRITICAL FINDINGS (immediate risk)\n\n3. HIGH / MEDIUM FINDINGS\n\n4. COMPLIANCE MAPPING\n   Top 3 findings mapped to CIS section numbers\n\n5. THREAT HUNT RESULTS\n   Hypotheses tested, results, confidence level\n\n6. AUTOMATION POSTURE\n   What is automated, what is the check interval, top gap\n\n7. ATTACK SCENARIO\n   Trace one attacker from external access to their goal:\n   - Which controls block each step?\n   - Where is the gap that lets them proceed?\n\n8. WHAT THE SYSTEM DOES WELL (at least one)\n\n9. PRIORITISED REMEDIATION\n   Top 5 fixes, most critical first, each with CIS reference and concrete action\n\n10. RISK RATING\n    Critical / High / Medium / Low with justification\n\n11. NEXT REVIEW DATE\n    When should this assessment be repeated?\n```\n\nThis report is the artefact. Save it — it is a portfolio piece.",
+    "command_hint": "sudo lynis audit system --quick 2>/dev/null | grep 'Hardening index' && sysctl kernel.randomize_va_space && awk -F: '$3==0{print $1}' /etc/passwd",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/lynis-report.dat",
+        "purpose": "Automated baseline — the anchor for the entire assessment",
+        "security_significance": "The Lynis index is the single best summary metric for the complete hardening posture",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Activity and access evidence",
+        "security_significance": "The threat hunt evidence source and the activity layer of the assessment",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "The most critical file in the identity layer",
+        "security_significance": "Empty passwords or weak hashing here are always critical findings that override everything else",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A complete assessment integrates all seven layers — a finding in any one layer can undermine all others",
+      "The attack scenario trace proves the assessment has real depth — it shows where protection holds and where it breaks",
+      "A well-written executive summary is how the assessment drives organisational action — it is the most-read section",
+      "The next review date acknowledges that security is continuous, not a one-time event"
+    ],
+    "common_mistakes": [
+      "Collecting data but not writing the full report — the report IS the capstone deliverable",
+      "Skipping the attack scenario — it is what makes the assessment real rather than academic",
+      "Rating everything Critical — calibrated risk ratings reflect genuine assessment, not alarm",
+      "Not including a next review date — security is a continuous programme, not a one-time check",
+      "Forgetting the executive summary — it is the section that drives action, and it must be in plain language"
+    ],
+    "industry_standards": [
+      "NIST 800-53 CA-2 / CA-7: Security Assessment / Continuous Monitoring",
+      "CIS Benchmark — all findings map to specific sections",
+      "PCI-DSS, ISO 27001, SOC 2 — the compliance landscape the findings address",
+      "NIST 800-61: Incident Response (threat hunt component)"
+    ],
+    "verification_command": "echo 'FINAL CAPSTONE COMPLETE. 200 tasks. Full curriculum done.'",
+    "expected_output": "Confirmation — and your complete, written Comprehensive Security Posture Report",
+    "hints": [
+      "The Lynis index anchors the assessment — explain it in the executive summary",
+      "The attack scenario is the most compelling section — trace it concretely through real findings",
+      "Calibrated risk: Critical=immediate exploitation risk, High=significant risk, Medium=controls gap, Low=best practice",
+      "Save both the scripts you have built and this report — they are your security portfolio",
+      "You have completed 200 tasks and the full curriculum. This report is the evidence of mastery."
+    ],
+    "next_steps": [
+      "🎓 Curriculum complete — 200 tasks across all seven phases",
+      "Phase 1: Foundation | Phase 2: Identity & Access | Phase 3: Network Security",
+      "Phase 4: Data Protection | Phase 5: System Hardening | Phase 6: Automation | Phase 7: IR & Forensics",
+      "Next steps: HackTheBox/TryHackMe CTFs, bug bounty, real cloud lab, graduate scheme applications",
+      "Your capstone reports are portfolio pieces — use them"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 55,
+    "exposure_type": "mastery",
+    "prerequisites": ["ir_196", "ir_197", "ir_198", "ir_199"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full final capstone runs in WSL2. Some layers (auditd, GRUB, LUKS, AppArmor enforcement) will show limitations — note them honestly as 'absent on this WSL2 environment; applicable on production Linux'. The assessment methodology, the attack scenario trace, and the written report — the three things that demonstrate real mastery — are fully applicable and fully transferable to real-world environments, cloud instances, and professional security work."
+  }
+]

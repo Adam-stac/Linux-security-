@@ -1,0 +1,820 @@
+[
+  {
+    "task_id": "iam_071",
+    "concept_id": "mount_security",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 71,
+    "title": "Filesystem Mount Security Options",
+    "what": "Understand security-relevant mount options - nosuid, nodev, noexec - and how /etc/fstab and the mount command apply them to limit what can run or escalate from a given filesystem.",
+    "what_note": "",
+    "why": "Where a filesystem is mounted, and with what options, directly constrains attacks. A /tmp mounted noexec can't run dropped malware; a removable disk mounted nosuid can't deliver a SUID-root backdoor. Mount options are an access-control layer most people never touch - and attackers count on that.",
+    "when": "Hardening systems to CIS baselines. Securing shared, temporary, or removable filesystems. Reducing where attacker payloads can execute. Reviewing /etc/fstab during audits. Building minimal hardened images.",
+    "core_principle": "Constrain the Ground - Access control isn't only about users; it's about what the filesystem itself permits. nosuid/nodev/noexec shrink the attack surface of an entire mount.",
+    "career_relevance": {
+      "cloud_security": "Hardened cloud images apply nosuid/noexec to /tmp, /var/tmp, /dev/shm - it's standard CIS baseline work you'll review and apply.",
+      "security_engineer": "fstab mount-option audits are a recurring CIS checklist item and a common, easily-missed finding.",
+      "devsecops": "Container and volume mount options (noexec on writable volumes) are codified into deployment configs - same concept, same payoff."
+    },
+    "instruction": "Explore mount security options:\n1. See all current mounts and their options: `mount | column -t | head -20`\n2. Focus on the security-sensitive ones: `mount | grep -E ' /tmp | /var/tmp | /dev/shm | /home '`\n3. Look for nosuid / nodev / noexec in those lines - present or absent?\n4. Read the persistent config: `cat /etc/fstab | grep -vE '^#|^$'`\n5. Understand the three key options:\n   - nosuid = SUID/SGID bits are ignored on this filesystem (no privilege escalation from here)\n   - nodev = device files on this filesystem are ignored (blocks a classic trick)\n   - noexec = nothing on this filesystem can be executed directly\n6. Check what /proc and /dev/shm look like: `mount | grep -E 'proc|shm|tmpfs'`\n7. Safe demo - create a tmpfs mount with hardened options:\n```\nsudo mkdir -p /mnt/securetmp\nsudo mount -t tmpfs -o nosuid,nodev,noexec tmpfs /mnt/securetmp\nmount | grep securetmp\n```\n8. Prove noexec works: `echo -e '#!/bin/bash\\necho hi' | sudo tee /mnt/securetmp/test.sh >/dev/null && sudo chmod +x /mnt/securetmp/test.sh && /mnt/securetmp/test.sh 2>&1 || echo 'Blocked by noexec - as intended'`\n9. Cleanup: `sudo umount /mnt/securetmp && sudo rmdir /mnt/securetmp`",
+    "command_hint": "mount | grep -E ' /tmp | /var/tmp | /dev/shm '",
+    "filesystem_paths": [
+      {
+        "path": "/etc/fstab",
+        "purpose": "Persistent filesystem mount table - where mount options are set for boot",
+        "security_significance": "The durable place to enforce nosuid/nodev/noexec on /tmp, /var/tmp, /dev/shm, /home",
+        "is_critical": true
+      },
+      {
+        "path": "/tmp",
+        "purpose": "World-writable temp space - a prime malware staging area",
+        "security_significance": "Should ideally be a separate mount with nosuid,nodev,noexec to neuter dropped payloads",
+        "is_critical": true
+      },
+      {
+        "path": "/dev/shm",
+        "purpose": "Shared-memory tmpfs filesystem",
+        "security_significance": "Frequently abused for fileless/in-memory malware - nosuid,nodev,noexec is the CIS recommendation",
+        "is_critical": true
+      },
+      {
+        "path": "/var/tmp",
+        "purpose": "Persistent temp directory (survives reboot)",
+        "security_significance": "Attackers prefer it over /tmp for persistence - same hardening options apply",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "noexec on /tmp means malware dropped there cannot be run directly - a cheap, high-value control",
+      "nosuid means a SUID-root backdoor placed on that filesystem is ignored - no escalation from it",
+      "nodev blocks attackers using crafted device files on writable filesystems",
+      "noexec is not absolute - interpreters can still run scripts via 'bash /tmp/x.sh' - it's a layer, not a wall",
+      "Mount options only help if /tmp, /var/tmp, /dev/shm are actually separate mounts (or remounted with the options)"
+    ],
+    "common_mistakes": [
+      "Assuming /tmp is hardened when it's just a directory on / with no special options",
+      "Believing noexec fully stops execution (interpreters bypass it - it raises the bar, not a barrier)",
+      "Editing /etc/fstab with a typo and rendering the system unbootable (test with mount -a first)",
+      "Hardening /tmp but forgetting /var/tmp and /dev/shm",
+      "Forgetting that changes to fstab need a remount or reboot to take effect"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 1.1.x: Ensure nodev/nosuid/noexec options set on /tmp, /var/tmp, /dev/shm",
+      "NIST 800-53 CM-7: Least Functionality",
+      "MITRE ATT&CK T1059 / T1620: Command execution and reflective loading (noexec raises the bar)"
+    ],
+    "verification_command": "mount | grep -cE 'nosuid|noexec|nodev'",
+    "expected_output": "Count of currently-mounted filesystems using at least one hardening option",
+    "hints": [
+      "The three to know: nosuid (ignore SUID/SGID), nodev (ignore device files), noexec (no direct execution)",
+      "Check current state with `mount`; set persistent state in /etc/fstab",
+      "Always run `sudo mount -a` to test fstab changes BEFORE rebooting",
+      "noexec is a layer - interpreters can still run scripts; combine controls"
+    ],
+    "next_steps": [
+      "Task 072: polkit and desktop/system authorization",
+      "Task 073: auditd for identity and access events",
+      "Task 075: Medium review - filesystem-level access control"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_047", "iam_070"],
+    "wsl_compatible": true,
+    "wsl_notes": "mount and /etc/fstab exist in WSL2, and creating a hardened tmpfs mount works for the demo. However, WSL's default root filesystem layout differs from a server (/tmp is usually not a separate mount). The concepts and CIS recommendations transfer directly to real Linux servers."
+  },
+  {
+    "task_id": "iam_072",
+    "concept_id": "polkit_authorization",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 72,
+    "title": "polkit - System Authorization Beyond sudo",
+    "what": "Understand polkit (PolicyKit): the framework that authorizes fine-grained system actions (managing services, mounting disks, network changes) for unprivileged processes, distinct from sudo's command-level model.",
+    "why": "sudo isn't the only authorization system on a modern Linux box. polkit decides whether a logged-in user may, say, restart a service or mount a drive via system services like systemd and udisks. polkit has also been the source of serious privilege-escalation CVEs - so understanding it is both a hardening and a vulnerability-awareness skill.",
+    "when": "Auditing all authorization paths (not just sudo). Investigating how an unprivileged user performed a privileged-looking action. Responding to polkit CVE advisories. Hardening multi-user or desktop-class systems. Understanding systemctl behaviour for non-root users.",
+    "core_principle": "Know Every Authorization System - An access audit that only covers sudo misses polkit. Attackers enumerate every authorization path; defenders must too.",
+    "career_relevance": {
+      "cloud_security": "polkit CVEs (e.g. high-profile local privesc bugs) have affected fleets of cloud Linux instances - patch awareness is essential cloud security work.",
+      "security_engineer": "A thorough authorization audit enumerates sudo AND polkit rules. Knowing polkit exists separates a complete audit from an incomplete one.",
+      "devsecops": "Base images carry polkit rules; understanding and minimizing them is part of image hardening and CVE response."
+    },
+    "instruction": "Explore polkit (READ ONLY - polkit rules are sensitive):\n1. Check if polkit is present: `which pkaction pkexec 2>/dev/null; systemctl status polkit 2>/dev/null | head -3`\n2. List authorization actions polkit knows about: `pkaction 2>/dev/null | head -20`\n3. Inspect one action's policy: `pkaction --action-id org.freedesktop.systemd1.manage-units --verbose 2>/dev/null`\n4. Understand the model: each action has an 'allow_active' / 'allow_inactive' / 'allow_any' result (yes / no / auth_admin / auth_self)\n5. See where policies live: `ls /usr/share/polkit-1/actions/ 2>/dev/null | head -10`\n6. See where local rules/overrides live: `ls -la /etc/polkit-1/rules.d/ /etc/polkit-1/localauthority/ 2>/dev/null`\n7. Note pkexec: it's polkit's sudo-equivalent (`pkexec whoami` would prompt) - and pkexec has a notable CVE history (CVE-2021-4034 'PwnKit')\n8. Patch-awareness check: `dpkg -l | grep -i polkit 2>/dev/null || rpm -qa | grep -i polkit 2>/dev/null` - know your installed version\n9. Reflect: polkit grants action-level authorization; sudo grants command-level. A full audit covers both.",
+    "command_hint": "pkaction 2>/dev/null | head -20",
+    "filesystem_paths": [
+      {
+        "path": "/usr/share/polkit-1/actions/",
+        "purpose": "Vendor-defined polkit action policies (.policy XML files)",
+        "security_significance": "Defines the default authorization for system actions - the baseline to audit",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/polkit-1/rules.d/",
+        "purpose": "Local polkit rules (JavaScript) that override or extend defaults",
+        "security_significance": "A permissive local rule can silently grant broad privileged actions - audit every file here",
+        "is_critical": true
+      },
+      {
+        "path": "/usr/bin/pkexec",
+        "purpose": "polkit's command-execution tool - the sudo analogue",
+        "security_significance": "Historically vulnerable (CVE-2021-4034 PwnKit) - version awareness and patching are critical",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "polkit authorizes ACTIONS (manage units, mount, set time); sudo authorizes COMMANDS - both are escalation surfaces",
+      "A permissive rule in /etc/polkit-1/rules.d/ can let unprivileged users perform privileged actions without sudo",
+      "pkexec has a serious CVE history - PwnKit (CVE-2021-4034) gave any local user instant root on unpatched systems",
+      "An authorization audit limited to sudoers is incomplete - polkit must be checked too",
+      "allow_active=yes on a sensitive action means any logged-in local user can perform it - review these"
+    ],
+    "common_mistakes": [
+      "Not knowing polkit exists, so authorization audits stop at sudo",
+      "Ignoring /etc/polkit-1/rules.d/ overrides during a review",
+      "Running an old, unpatched polkit/pkexec and being exposed to known local-root CVEs",
+      "Assuming 'they can do that without sudo' means a bug, when it's actually a polkit grant",
+      "Editing polkit rules without understanding the allow_active/allow_inactive/allow_any model"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-3 / AC-6: Access Enforcement / Least Privilege",
+      "CVE-2021-4034 (PwnKit): canonical polkit/pkexec local privilege escalation",
+      "MITRE ATT&CK T1548: Abuse Elevation Control Mechanism",
+      "Vendor security advisories: polkit is a recurring patch target"
+    ],
+    "verification_command": "pkaction 2>/dev/null | wc -l",
+    "expected_output": "Count of polkit actions defined on the system (or 0 / error if polkit isn't installed)",
+    "hints": [
+      "polkit = action-level authorization; sudo = command-level. Audit BOTH.",
+      "pkaction lists actions; pkaction --action-id X --verbose shows one action's policy",
+      "pkexec is polkit's sudo - and PwnKit (CVE-2021-4034) is why version awareness matters",
+      "Local overrides hide in /etc/polkit-1/rules.d/ - always include them in an audit"
+    ],
+    "next_steps": [
+      "Task 073: auditd for identity and access events",
+      "Task 074: Environment and shell-startup hardening",
+      "Task 075: Medium review - filesystem-level access control"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_050", "iam_065"],
+    "wsl_compatible": true,
+    "wsl_notes": "polkit may not be installed by default in minimal WSL distros (pkaction/pkexec absent is common and fine). If present, the read-only exploration works. The concepts and CVE awareness are the key takeaways and transfer directly to server and cloud environments."
+  },
+  {
+    "task_id": "iam_073",
+    "concept_id": "audit_identity_events",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 73,
+    "title": "auditd for Identity and Access Events",
+    "what": "Use the Linux Audit daemon (auditd) to record identity- and access-relevant events: account changes, sudo usage, modifications to /etc/passwd, /etc/shadow, /etc/sudoers, and authentication outcomes. Read the audit log with ausearch and aureport.",
+    "why": "Standard logs show a lot, but auditd gives you authoritative, tamper-resistant, kernel-level records of WHO changed identity-critical files and WHEN. For identity security, auditd answers the questions an investigation actually needs: who added that account, who edited sudoers, who touched shadow.",
+    "when": "Building an auditable system. Meeting compliance (most frameworks mandate audit logging of identity changes). Incident response (who modified this account?). Detecting unauthorized identity changes. Forensic timeline reconstruction.",
+    "core_principle": "Authoritative Accountability - For identity-critical changes, you need records an attacker can't trivially edit and that definitively answer 'who did this'. auditd provides them.",
+    "career_relevance": {
+      "cloud_security": "auditd feeds host-level audit data into cloud SIEMs; configuring identity-focused audit rules is standard cloud security baseline work.",
+      "security_engineer": "auditd rule design and ausearch/aureport analysis are core to detection engineering and incident response.",
+      "devsecops": "Identity-audit rules are codified into hardened images and validated in pipelines - a DevSecOps deliverable."
+    },
+    "instruction": "Explore auditd for identity events (mostly READ - rule changes need care):\n1. Check auditd is present and running: `systemctl status auditd 2>/dev/null | head -3 || which auditctl`\n2. View current audit rules: `sudo auditctl -l 2>/dev/null || echo 'auditd not active'`\n3. Look at the persistent rules file: `sudo cat /etc/audit/rules.d/audit.rules 2>/dev/null | grep -vE '^#|^$' | head -20`\n4. Understand identity-focused watch rules - these are the ones that matter here:\n   - `-w /etc/passwd -p wa -k identity` (watch writes/attribute-changes to passwd)\n   - `-w /etc/shadow -p wa -k identity`\n   - `-w /etc/group -p wa -k identity`\n   - `-w /etc/sudoers -p wa -k scope`\n   - `-w /etc/sudoers.d/ -p wa -k scope`\n5. If auditd is running, search for identity events: `sudo ausearch -k identity 2>/dev/null | tail -20 || echo 'no identity events / auditd inactive'`\n6. Generate an aureport summary of account changes: `sudo aureport -m 2>/dev/null | head -15` (modifications to accounts)\n7. Report on authentication events: `sudo aureport -au 2>/dev/null | head -15`\n8. Safe demo (if auditd is active): add a temporary watch, trigger it, find it:\n```\nsudo auditctl -w /etc/passwd -p wa -k id_demo 2>/dev/null\nsudo touch -c /etc/passwd\nsudo ausearch -k id_demo 2>/dev/null | tail -10\nsudo auditctl -W /etc/passwd -p wa -k id_demo 2>/dev/null\n```\n9. Reflect: auditd records survive log rotation and are harder to tamper with than text logs - that's the point.",
+    "command_hint": "sudo auditctl -l 2>/dev/null || echo 'auditd not active - install with: apt install auditd'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/audit/rules.d/audit.rules",
+        "purpose": "Persistent auditd rules loaded at boot",
+        "security_significance": "Where identity-critical watch rules (passwd, shadow, sudoers) are defined - the audit policy itself",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/audit/audit.log",
+        "purpose": "The audit daemon's log of all matched events",
+        "security_significance": "Authoritative record of identity changes - root-readable, the source for ausearch/aureport",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/passwd",
+        "purpose": "A primary identity-watch target",
+        "security_significance": "Any write should be attributable - an audit watch makes account additions/changes traceable",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers",
+        "purpose": "A primary scope-watch target",
+        "security_significance": "Changes to privilege escalation must be audited - unwatched sudoers edits are an accountability gap",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "auditd captures WHO (uid/auid), WHAT, and WHEN for watched files - text logs often can't tie a passwd edit to a user",
+      "Watch rules on passwd/shadow/group/sudoers turn silent identity changes into attributable events",
+      "auditd records are more tamper-resistant than syslog text and survive log rotation",
+      "The audit key (-k) lets you ausearch a whole category of events quickly during an investigation",
+      "If auditd isn't running or lacks identity rules, unauthorized account changes may leave little trace"
+    ],
+    "common_mistakes": [
+      "Assuming syslog/auth.log already attributes identity-file changes to a user (it often doesn't)",
+      "Running auditd with no identity-focused rules (it's installed but not watching what matters)",
+      "Editing /etc/audit/rules.d/ but not reloading rules (augenrules --load or reboot)",
+      "Not using -k keys, making ausearch investigations slow and unfocused",
+      "Forgetting that a root-level attacker can still tamper with local audit logs - centralized forwarding is the next layer"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 4 (Logging and Auditing): identity and scope audit rules",
+      "PCI-DSS 10.2: Log all access to identity data and privileged actions",
+      "NIST 800-53 AU-2 / AU-12: Audit Events / Audit Record Generation",
+      "MITRE ATT&CK T1098 / T1548: Account Manipulation / Abuse Elevation Control"
+    ],
+    "verification_command": "sudo auditctl -l 2>/dev/null | wc -l",
+    "expected_output": "Count of active audit rules (0 if auditd isn't running or has no rules loaded)",
+    "hints": [
+      "Watch rule syntax: -w PATH -p wa -k KEY  (w=write, a=attribute change, key for searching)",
+      "ausearch -k KEY finds all events for a key; aureport -m / -au summarize account mods / auth events",
+      "The identity-critical watch targets: passwd, shadow, group, gshadow, sudoers, sudoers.d",
+      "auditd's value is attributable, tamper-resistant records - that's why compliance mandates it"
+    ],
+    "next_steps": [
+      "Task 074: Environment and shell-startup hardening",
+      "Task 075: Medium review - filesystem-level access control",
+      "Task 080: Full user account audit (Phase 2 capstone)"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_063", "iam_065"],
+    "wsl_compatible": false,
+    "wsl_notes": "auditd depends on the kernel audit subsystem and often does NOT work in WSL2 (the audit netlink may be unavailable, and auditd may fail to start). Reading the rule concepts and ausearch/aureport usage is still valuable. To practice hands-on, use a full Linux VM or cloud instance - the skills transfer directly and this is exactly the environment you'll use them in professionally."
+  },
+  {
+    "task_id": "iam_074",
+    "concept_id": "environment_variables",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 74,
+    "title": "Environment and Shell-Startup Hardening",
+    "what": "Review environment-variable and shell-startup security: PATH integrity, umask defaults, and the per-user/system startup files (.bashrc, .profile, /etc/profile, /etc/profile.d/) that attackers target for persistence.",
+    "why": "Shell startup files run automatically every time a user logs in - which makes them a favourite persistence and credential-theft mechanism. PATH ordering decides which binary runs. umask decides default permissions for every file a user creates. These quiet settings shape a user's entire security context.",
+    "when": "Investigating account compromise (check startup files for injected commands). Hardening user environments. Auditing for PATH hijacking. Setting secure umask defaults. Reviewing identity hygiene during onboarding or audits.",
+    "core_principle": "The Environment Shapes the Identity - A user's effective security posture is set by their PATH, umask, and startup files. Harden and monitor them, because attackers absolutely do.",
+    "career_relevance": {
+      "cloud_security": "Cloud instance startup, cloud-init, and user-data scripts are the same idea at scale - environment and startup hardening transfers directly.",
+      "security_engineer": "Checking startup files for persistence is standard incident-response work; umask and PATH audits are standard hardening.",
+      "devsecops": "CI/CD runners inherit environment and startup config - hardening it prevents PATH-hijack and secret-leak issues in pipelines."
+    },
+    "instruction": "Audit and harden the shell environment:\n\n**PATH integrity:**\n1. Inspect PATH entry by entry: `echo $PATH | tr ':' '\\n' | nl`\n2. Look for danger: a '.' (current dir) or an empty entry, or a writable-by-others directory early in PATH\n3. Check each directory's writability: `for d in $(echo $PATH | tr ':' ' '); do [ -w \"$d\" ] && echo \"WRITABLE: $d\"; done`\n\n**umask:**\n4. Check your current umask: `umask` (027 or 077 is hardened; 022 is common but looser)\n5. Find where it's set: `grep -rIE 'umask' /etc/profile /etc/profile.d/ /etc/login.defs /etc/bash.bashrc ~/.bashrc ~/.profile 2>/dev/null`\n6. Understand: umask 027 = new files 640, new dirs 750 (group read, others nothing)\n\n**Startup-file integrity (persistence check):**\n7. List your startup files with timestamps: `ls -la ~/.bashrc ~/.bash_profile ~/.profile ~/.bash_login ~/.bash_logout 2>/dev/null`\n8. Scan them for anything suspicious - network calls, base64, eval, curl|bash: `grep -nE 'curl|wget|nc |base64|eval|/dev/tcp' ~/.bashrc ~/.profile 2>/dev/null || echo 'clean'`\n9. Check system-wide startup: `ls -la /etc/profile.d/ && grep -rnE 'curl|wget|base64|eval' /etc/profile.d/ 2>/dev/null || echo 'system startup clean'`\n10. Confirm ownership/permissions are sane (only the user should write their own): `stat -c '%U %a %n' ~/.bashrc ~/.profile 2>/dev/null`\n\n**Summary:** In 3 sentences - is PATH safe, is umask hardened, are startup files clean and correctly owned?",
+    "command_hint": "echo $PATH | tr ':' '\\n' | nl && umask",
+    "filesystem_paths": [
+      {
+        "path": "~/.bashrc",
+        "purpose": "Per-user interactive shell startup file",
+        "security_significance": "Runs on every interactive shell - a top persistence target; injected commands run as the user automatically",
+        "is_critical": true
+      },
+      {
+        "path": "~/.profile",
+        "purpose": "Per-user login shell startup file",
+        "security_significance": "Runs at login - another persistence target; audit for injected commands and verify ownership/permissions",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/profile.d/",
+        "purpose": "System-wide shell startup scripts, run for all users",
+        "security_significance": "A malicious script here affects EVERY user's environment - high-impact persistence location",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Defines UMASK among other login defaults",
+        "security_significance": "Sets the baseline default permissions for files created by login sessions",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A '.' or empty entry in PATH, or a writable directory early in PATH, enables PATH hijacking (your command runs the attacker's binary)",
+      "umask 022 leaves new files group/other-readable; 027 or 077 is the hardened default for sensitive systems",
+      "Startup files run automatically - injected curl|bash, eval, or /dev/tcp lines are classic persistence and should alarm you",
+      "Startup files writable by anyone other than the owner = anyone can inject commands that run as that user",
+      "/etc/profile.d/ scripts affect all users - one malicious file there is system-wide persistence"
+    ],
+    "common_mistakes": [
+      "Never auditing PATH order or checking PATH directories for world-writability",
+      "Accepting umask 022 on systems that handle sensitive data (027/077 is the hardened choice)",
+      "Not checking startup-file modification times and contents during a compromise investigation",
+      "Overlooking /etc/profile.d/ - focusing only on the user's own dotfiles",
+      "Ignoring ownership/permissions on dotfiles (a user's .bashrc writable by others is a real hole)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.4.x / 5.5.x: Default umask and shell/environment settings",
+      "MITRE ATT&CK T1546.004: Event Triggered Execution - Unix Shell Configuration Modification",
+      "MITRE ATT&CK T1574.007: Path Interception by PATH Environment Variable",
+      "NIST 800-53 CM-6: Configuration Settings"
+    ],
+    "verification_command": "umask",
+    "expected_output": "Your current umask (e.g. 0022, 0027, or 0077) - lower 'others' bits = more hardened",
+    "hints": [
+      "PATH red flags: '.', empty entries, or any directory writable by group/others appearing early",
+      "umask 027 -> files 640, dirs 750; umask 077 -> files 600, dirs 700",
+      "Startup files run automatically - grep them for curl/wget/eval/base64//dev/tcp during any compromise check",
+      "Don't forget /etc/profile.d/ - it affects every user on the system"
+    ],
+    "next_steps": [
+      "Task 075: Medium review - filesystem-level access control",
+      "Task 080: Full user account audit (Phase 2 capstone)",
+      "Task 081: Phase 3 - Network Security begins"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 13,
+    "exposure_type": "medium_review",
+    "prerequisites": ["foundation_033", "foundation_034", "iam_071"],
+    "wsl_compatible": true,
+    "wsl_notes": "PATH, umask, and shell startup files all work fully in WSL. Note that WSL may append Windows directories to PATH (interop) - that's expected, but it's a good reason to inspect PATH carefully and understand exactly what's in it."
+  },
+  {
+    "task_id": "iam_075",
+    "concept_id": "file_permissions",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 75,
+    "title": "Medium Review: Filesystem-Level Access Control",
+    "what": "Review filesystem-level access control as an integrated system - permissions, ownership, special bits, ACLs, capabilities, and mount options - by auditing how access is enforced on a system from the filesystem outward.",
+    "why": "Access control isn't only about users and sudo; the filesystem itself enforces a huge share of it. Reviewing all the filesystem-level mechanisms together - 30+ tasks in - builds the integrated mental model that lets you assess true access, which is exactly what audits and investigations require.",
+    "when": "Filesystem security audits. Hardening reviews. Incident response (how could this file be reached or changed?). Interview practicals on access control. Verifying a hardened baseline.",
+    "core_principle": "The Filesystem Is an Access-Control System - Permissions, ownership, special bits, ACLs, capabilities, and mount options together decide who can do what. Audit them as one integrated system.",
+    "career_relevance": {
+      "cloud_security": "Cloud storage access combines object permissions, ownership, and policies - the same layered, integrated model.",
+      "security_engineer": "A real access audit synthesizes all filesystem mechanisms at once - this integrated review is the core skill.",
+      "devsecops": "Container filesystem security combines all these layers; reviewing them together verifies image and volume hardening."
+    },
+    "instruction": "Conduct an integrated filesystem access-control audit:\n\n**Layer 1 - Permissions & ownership:**\n1. Critical-file permissions: `stat -c '%a %U:%G %n' /etc/passwd /etc/shadow /etc/group /etc/sudoers /etc/ssh/sshd_config`\n2. World-writable files (critical finding): `find /etc /usr /bin /sbin -xdev -type f -perm -002 2>/dev/null`\n3. Unowned files: `find /etc /home -xdev -nouser -o -nogroup 2>/dev/null | head -5`\n\n**Layer 2 - Special bits:**\n4. SUID/SGID inventory: `find / -xdev \\( -perm -4000 -o -perm -2000 \\) -type f 2>/dev/null | head -15`\n5. Sticky bit on world-writable dirs: `find / -xdev -type d -perm -0002 2>/dev/null | head -5` (these SHOULD also show the sticky bit - verify with ls -ld)\n\n**Layer 3 - ACLs:**\n6. Files carrying ACLs in /etc (the '+' you'd miss with ls alone): `getfacl -R -s /etc 2>/dev/null | grep -B1 '^# file' | head -10 || echo 'check individual files with getfacl'`\n\n**Layer 4 - Capabilities:**\n7. Capability-bearing files: `getcap -r / 2>/dev/null`\n\n**Layer 5 - Mount options:**\n8. Hardening options on sensitive mounts: `mount | grep -E ' /tmp | /var/tmp | /dev/shm | /home '`\n\n**Synthesize:** Pick ONE sensitive file (say /etc/shadow) and trace EVERY layer that protects it: its permissions, its owner, whether its mount has nosuid, whether any ACL widens access. Then write a 4-sentence summary: which layer is weakest on this system, and what's the top fix?",
+    "command_hint": "stat -c '%a %U:%G %n' /etc/passwd /etc/shadow /etc/sudoers && find /etc /usr -xdev -type f -perm -002 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/shadow",
+        "purpose": "The integration example - trace every protective layer around it",
+        "security_significance": "Protected by permissions (640/600), ownership (root), and ideally a mount with no surprises - the model file for layered access control",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Privilege-escalation policy - a top integrity-audit target",
+        "security_significance": "Permissions, ownership, ACLs, and audit watches all combine to protect it",
+        "is_critical": true
+      },
+      {
+        "path": "/tmp",
+        "purpose": "Where mount options matter most for access control",
+        "security_significance": "nosuid/nodev/noexec on /tmp is filesystem-level access control limiting what can run or escalate from it",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "True access to a file is the COMBINATION of permissions + ownership + ACLs + special bits + mount options - never just ls -l",
+      "ls -l shows only a '+' for ACLs - a file can be far more accessible than basic permissions suggest",
+      "A SUID-root binary on a filesystem mounted nosuid is neutralized - layers interact",
+      "World-writable system files are critical findings regardless of any other layer",
+      "The weakest layer defines the actual exposure - a perfect permission set is undone by a permissive ACL"
+    ],
+    "common_mistakes": [
+      "Auditing only basic permissions and missing ACLs, capabilities, or mount options entirely",
+      "Trusting ls -l without running getfacl when a '+' is present",
+      "Treating each mechanism in isolation instead of tracing how they combine on a real file",
+      "Forgetting mount options are an access-control layer, not just a performance/boot detail",
+      "Not delivering the synthesis - the integrated trace and weakest-layer call is the deliverable"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 1 and 6: Filesystem configuration and permissions",
+      "NIST 800-53 AC-3: Access Enforcement",
+      "ISO 27001 A.9.4: System and application access control",
+      "capabilities(7), acl(5), mount(8) - the authoritative references"
+    ],
+    "verification_command": "find /etc /usr /bin /sbin -xdev -type f -perm -002 2>/dev/null | wc -l",
+    "expected_output": "Count of world-writable system files - should be 0 on a hardened system",
+    "hints": [
+      "Five layers: permissions, ownership/special bits, ACLs, capabilities, mount options - audit all five",
+      "Pick one sensitive file and trace EVERY layer protecting it - that synthesis is the real skill",
+      "ls -l's '+' means an ACL exists - always follow up with getfacl",
+      "The weakest layer wins - your summary should name it and the top fix"
+    ],
+    "next_steps": [
+      "Task 076: Short review - identity provisioning and lifecycle",
+      "Task 080: Full user account audit (Phase 2 capstone)",
+      "Task 145: Comprehensive system hardening"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "medium_review",
+    "prerequisites": ["iam_046", "iam_047", "iam_060", "iam_070", "iam_071"],
+    "wsl_compatible": true,
+    "wsl_notes": "All five layers can be inspected in WSL2 (getfacl/getcap may need libacl/libcap tooling installed). The mount layout differs from a server, but the integrated audit methodology - tracing every layer around one sensitive file - transfers directly to real systems."
+  },
+  {
+    "task_id": "iam_076",
+    "concept_id": "user_creation",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 76,
+    "title": "Short Review: Identity Provisioning and Lifecycle",
+    "what": "A focused review of identity provisioning and lifecycle skills - creation, password and account aging, modification, expiration, and clean removal - through a quick, realistic provisioning-and-cleanup drill.",
+    "why": "This is the second review pass over the identity lifecycle, deliberately spaced well after the long review at task 66. The spacing is the point: recalling the full lifecycle again, further out, is what moves it from 'recently studied' to genuinely retained and interview-ready.",
+    "when": "Daily identity operations. Onboarding and offboarding. Audit preparation. Interview scenario practice. Any time you need the lifecycle to be automatic, not looked-up.",
+    "core_principle": "Spaced Reinforcement - A skill reviewed once fades; a skill reviewed again, well-spaced, sticks. The lifecycle must be reflexive, not researched.",
+    "career_relevance": {
+      "cloud_security": "Joiner/mover/leaver automation is highly valued cloud work - reflexive command-level fluency underpins it.",
+      "security_engineer": "Identity governance is a core domain; fluent lifecycle execution is baseline interview-grade competence.",
+      "devsecops": "Service-account lifecycle in pipelines mirrors human lifecycle - fast, correct execution prevents stale-credential risk."
+    },
+    "instruction": "Quick provisioning-and-cleanup drill - do it from memory where you can:\n\n**Provision a temp account correctly, in one flow:**\n```\nsudo useradd -m -s /bin/bash -c 'Temp Reviewer' rev_temp\nsudo passwd rev_temp                # temporary password\nsudo chage -d 0 rev_temp            # force change on first login\nsudo chage -M 45 -W 7 -I 14 rev_temp  # 45-day max age, 7-day warn, 14-day inactivity disable\nsudo usermod -e 2026-07-31 rev_temp # account auto-expires\nsudo groupadd reviewers 2>/dev/null && sudo usermod -aG reviewers rev_temp\n```\n**Verify it all took:** `sudo chage -l rev_temp && groups rev_temp`\n\n**Self-check questions (answer before continuing):**\n1. Which flag forced the first-login password change?\n2. Which flag set the ACCOUNT expiry (vs the password expiry)?\n3. Why -aG and not -G when adding the group?\n\n**Simulate offboarding - correct order:**\n```\nsudo usermod -L rev_temp            # 1. lock first\nsudo passwd -S rev_temp             # confirm locked\nsudo find / -user rev_temp 2>/dev/null  # 2. inventory footprint\nsudo usermod -s /usr/sbin/nologin rev_temp  # 3. kill interactive login\nsudo userdel -r rev_temp            # 4. (after retention) full removal\nsudo groupdel reviewers\n```\n**Confirm clean:** `id rev_temp 2>&1`\n\n**One-line summary:** state the offboarding order and why 'lock first' beats 'delete first'.",
+    "command_hint": "sudo useradd -m -s /bin/bash -c 'Temp Reviewer' rev_temp && sudo chage -d 0 rev_temp && sudo usermod -e 2026-07-31 rev_temp",
+    "filesystem_paths": [
+      {
+        "path": "/etc/shadow",
+        "purpose": "Holds password aging, lock state, and account expiry - the heart of lifecycle state",
+        "security_significance": "Forced-change, max-age, inactivity, lock, and expiry are all reflected here",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/passwd",
+        "purpose": "Account record - created, shell-changed for offboarding, then removed",
+        "security_significance": "Tracks the account's existence and login capability across its life",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/group",
+        "purpose": "Role-group membership",
+        "security_significance": "Membership is the access grant - -aG appends, plain -G silently replaces",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "chage -d 0 forces a first-login password change - prevents temporary-password reuse",
+      "usermod -e / chage -E set ACCOUNT expiry (disables the account); -M sets PASSWORD max age (forces a change)",
+      "usermod -aG appends group membership; usermod -G replaces it - the missing -a is a classic, damaging mistake",
+      "Offboarding order matters: lock -> inventory -> disable shell -> (after retention) delete; lock is reversible and preserves evidence",
+      "Provisioning with expiry + inactivity means the account self-disables even if offboarding is forgotten"
+    ],
+    "common_mistakes": [
+      "Confusing -M (password max age) with -e/-E (account expiry)",
+      "Confusing -I (inactivity disable) with -m (password minimum age)",
+      "Using -G instead of -aG and wiping existing group memberships",
+      "Deleting before inventorying the user's files (orphaned, re-claimable files left behind)",
+      "Provisioning a temporary account with no expiry date"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-2: Account Management (full lifecycle)",
+      "ISO 27001 A.9.2: User access management",
+      "CIS Benchmark Section 5.4 and 6.2: Account hygiene",
+      "Joiner/Mover/Leaver (JML): standard identity governance model"
+    ],
+    "verification_command": "id rev_temp 2>&1 | head -1",
+    "expected_output": "During the drill: rev_temp's id output. After cleanup: 'no such user' - confirming clean removal",
+    "hints": [
+      "Provision flow: create -> temp password -> force change (-d 0) -> aging (-M -W -I) -> expiry (-e) -> groups (-aG)",
+      "Offboard flow: lock (-L) -> inventory (find -user) -> disable shell -> delete (-r)",
+      "-e/-E = account expiry; -M = password max age; -aG = append group (always include the -a)",
+      "If you had to look any of these up, that's the flag to drill until it's reflexive"
+    ],
+    "next_steps": [
+      "Task 077: Medium review - PAM and authentication stack",
+      "Task 080: Full user account audit (Phase 2 capstone)",
+      "Task 081: Phase 3 - Network Security begins"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["iam_048", "iam_064", "iam_066"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full provisioning-and-cleanup drill works in WSL. All accounts and groups are WSL-only and fully removable - practice the flow until it's reflexive."
+  },
+  {
+    "task_id": "iam_077",
+    "concept_id": "pam_authentication",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 77,
+    "title": "Long Review: The Authentication Stack End-to-End",
+    "what": "A comprehensive, well-spaced review of the entire authentication stack - PAM, passwords and policy, SSH keys and hardening, MFA, lockout, su and login restrictions - synthesized into one end-to-end assessment of how a system authenticates and where it's weak.",
+    "why": "This is the long-interval review of authentication: the components were learned across tasks 42-69, reviewed in pieces, and now must be assembled into a single coherent picture. Being able to assess authentication holistically, well after first learning it, is precisely the capability that distinguishes a security engineer in an audit or interview.",
+    "when": "Comprehensive authentication audits. Pre-deployment security sign-off. Senior-level interview practicals ('walk me through assessing this system's authentication end-to-end'). Incident response after suspected credential compromise. Producing an authentication posture report.",
+    "core_principle": "Authentication Is One System - Console, SSH, sudo, and su all flow through configurable, interacting components. Mastery is assessing the whole system and finding where the weakest enabled path lets an attacker in.",
+    "career_relevance": {
+      "cloud_security": "Cloud authentication audits assemble identity providers, key management, MFA, and lockout into one posture - the same end-to-end synthesis.",
+      "security_engineer": "An authentication posture assessment is a defining deliverable; doing it holistically and well-spaced from initial learning is interview-grade mastery.",
+      "devsecops": "Authentication hardening is codified across images and pipelines - a holistic review verifies the whole codified stack is coherent."
+    },
+    "instruction": "Produce a complete authentication posture assessment. Work through every path, then synthesize.\n\n**1. PAM - the decision engine:**\n   - Trace one stack: `cat /etc/pam.d/sshd | grep -vE '^#|^$'` and follow its includes\n   - Hardening modules wired in?: `grep -rE 'faillock|tally|pwquality|cracklib' /etc/pam.d/ 2>/dev/null`\n   - Anything alarming?: `grep -rE 'pam_permit' /etc/pam.d/ 2>/dev/null` (should return nothing in auth stacks)\n\n**2. Passwords & policy:**\n   - Aging defaults: `grep -E '^PASS_MAX_DAYS|^PASS_MIN_DAYS|^PASS_WARN_AGE' /etc/login.defs`\n   - Complexity config present?: `ls /etc/security/pwquality.conf 2>/dev/null && grep -vE '^#|^$' /etc/security/pwquality.conf 2>/dev/null | head -5`\n   - Empty-password accounts (critical): `sudo awk -F: '($2==\"\"){print $1}' /etc/shadow`\n\n**3. SSH:**\n   - Key settings: `sudo grep -iE 'permitrootlogin|passwordauthentication|pubkeyauthentication|maxauthtries' /etc/ssh/sshd_config`\n   - Effective config: `sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|passwordauthentication'`\n   - Syntax valid?: `sudo sshd -t && echo OK`\n   - Key hygiene: `ls -la ~/.ssh/ 2>/dev/null`\n\n**4. MFA / extra factors:**\n   - `sudo grep -iE 'usepam|authenticationmethods' /etc/ssh/sshd_config`\n\n**5. Lockout:**\n   - `grep -r faillock /etc/pam.d/ /etc/security/faillock.conf 2>/dev/null | head -3`\n\n**6. su & login restrictions:**\n   - su restricted?: `grep -i pam_wheel /etc/pam.d/su`\n   - Privileged group members: `getent group sudo wheel 2>/dev/null`\n\n**7. Recent reality check:**\n   - `last -n 10` and `sudo grep -E 'Failed|Accepted' /var/log/auth.log 2>/dev/null | tail -10`\n\n**Synthesize - the deliverable (write 5-6 sentences):**\n- Rate the overall authentication posture (strong / adequate / weak)\n- Identify the single weakest ENABLED path an attacker would target\n- List the top 3 fixes in priority order\n- Note one thing the system does well\n\nThis written assessment is exactly what you'd hand to a manager or present in an interview.",
+    "command_hint": "sudo grep -iE 'permitrootlogin|passwordauthentication' /etc/ssh/sshd_config && grep -rE 'faillock|pwquality' /etc/pam.d/ 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/pam.d/",
+        "purpose": "The decision engine behind every authentication path",
+        "security_significance": "Login, sudo, su, and SSH all resolve here - the foundation of the whole assessment",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "The most-attacked authentication surface",
+        "security_significance": "Its settings - and their interaction with PAM - largely define remote-access security",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Password aging and policy baseline",
+        "security_significance": "Sets the org-wide credential lifecycle defaults underpinning password security",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Password hashes, lock state, aging - the ground truth of credential state",
+        "security_significance": "Empty-password fields are critical findings; lock and aging state reveal real posture",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Posture is defined by the weakest ENABLED path - strong keys are irrelevant if password auth and root login are still on",
+      "PAM is the engine: missing faillock means no lockout; missing pwquality means weak passwords accepted - regardless of SSH config",
+      "Effective config (sshd -T) can differ from the file - assess both, every time",
+      "Empty-password accounts and pam_permit in auth stacks are catastrophic, immediate findings",
+      "su and console paths can undermine SSH hardening - a complete assessment covers every path, not just the obvious one"
+    ],
+    "common_mistakes": [
+      "Assessing SSH in isolation and never tracing PAM, the actual decision engine",
+      "Checking the config file but not the effective running config",
+      "Assuming hardening modules (faillock, pwquality) are present without grepping for them",
+      "Forgetting the non-SSH paths - su, console, login restrictions",
+      "Producing findings without a prioritized fix list and posture rating - the synthesis IS the deliverable"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 5: Access, Authentication and Authorization",
+      "NIST 800-53 IA family: Identification and Authentication",
+      "NIST 800-63B: Digital Identity Guidelines / Authenticator Assurance Levels",
+      "ISO 27001 A.9.4: System and application access control"
+    ],
+    "verification_command": "sudo sshd -t 2>/dev/null && echo 'SSH config valid - assessment can proceed'",
+    "expected_output": "Confirmation the SSH config is valid (or errors to fold into your findings)",
+    "hints": [
+      "Assess every path: console, SSH, sudo, su - PAM is the engine behind all of them",
+      "Always compare config file vs effective config (sshd -T)",
+      "The posture is the WEAKEST enabled path - find it, that's your headline finding",
+      "The written synthesis - rating, weakest path, prioritized fixes, one strength - is the actual deliverable"
+    ],
+    "next_steps": [
+      "Task 078: Medium review - access control integration",
+      "Task 080: Full user account audit (Phase 2 capstone)",
+      "Task 081: Phase 3 - Network Security begins"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 22,
+    "exposure_type": "long_review",
+    "prerequisites": ["iam_053", "iam_058", "iam_062", "iam_067", "iam_068", "iam_069"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full authentication assessment works in WSL2; some components (openssh-server, faillock) may need installing. WSL is rarely network-exposed, so this is practice - but the end-to-end assessment methodology and the written-synthesis skill transfer directly to production audits and interviews."
+  },
+  {
+    "task_id": "iam_078",
+    "concept_id": "file_acls",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 78,
+    "title": "Medium Review: Access Control Integration",
+    "what": "Review access control as a fully integrated system - identities, groups, sudo and polkit, filesystem permissions, ACLs, capabilities, and mount options - by tracing how a specific user could (or could not) reach a specific sensitive resource.",
+    "why": "The real access-control question is never 'what are the permissions?' - it's 'can THIS principal reach THIS resource, through ANY path?' Answering that requires synthesizing every mechanism at once. This review, late in Phase 2, builds exactly that synthesis skill before the Phase 2 capstone audit.",
+    "when": "Access reviews ('who can actually reach this?'). Incident response (how was this resource reached?). Interview practicals on access control reasoning. Verifying segregation of duties. Pre-capstone consolidation.",
+    "core_principle": "Trace the Path, Not the Permission - Access control is assessed by tracing whether a principal can reach a resource through any combination of mechanisms - identity, group, escalation, filesystem, ACL, capability, mount.",
+    "career_relevance": {
+      "cloud_security": "Cloud access analysis ('can this role reach this bucket via any policy path?') is the identical reasoning at cloud scale.",
+      "security_engineer": "Path-based access reasoning is the heart of access reviews and segregation-of-duties audits.",
+      "devsecops": "Reasoning about whether a pipeline identity can reach a sensitive resource through any layer is core DevSecOps risk analysis."
+    },
+    "instruction": "Trace access paths through the integrated system. Set up a scenario, then reason through it.\n\n**Set up a scenario:**\n```\nsudo useradd -m -s /bin/bash analyst 2>/dev/null\nsudo groupadd secrets 2>/dev/null\nsudo mkdir -p /srv/vault\necho 'sensitive data' | sudo tee /srv/vault/data.txt >/dev/null\nsudo chown root:secrets /srv/vault/data.txt\nsudo chmod 640 /srv/vault/data.txt\nsudo chmod 750 /srv/vault\n```\n\n**Now trace: can 'analyst' read /srv/vault/data.txt?**\n1. Identity & groups: `id analyst` - is analyst in 'secrets'? `getent group secrets`\n2. Filesystem permissions: `stat -c '%a %U:%G' /srv/vault /srv/vault/data.txt` - does analyst match owner or group? Can analyst even traverse /srv/vault (needs execute on the dir)?\n3. ACLs - the easy-to-miss path: `getfacl /srv/vault/data.txt` - any user/group ACL granting analyst access?\n4. Escalation paths: could analyst use sudo? `sudo -l -U analyst 2>/dev/null` - or polkit? (action-level)\n5. Capabilities: any capability-bearing binary analyst can run that bypasses file permissions (e.g. cap_dac_override)? `getcap -r /usr 2>/dev/null`\n6. Mount layer: `mount | grep -E ' /srv | / '` - any option relevant here?\n\n**Now CHANGE one thing and re-trace** - grant via ACL and observe:\n```\nsudo setfacl -m u:analyst:r /srv/vault/data.txt\ngetfacl /srv/vault/data.txt\n```\nAsk: does ls -l now reveal the change clearly? (It shows only a '+'.) This is why ACLs are the most-missed path.\n\n**Cleanup:** `sudo setfacl -b /srv/vault/data.txt; sudo rm -rf /srv/vault; sudo userdel -r analyst; sudo groupdel secrets`\n\n**Summary (4 sentences):** List every path you checked, state whether analyst could reach the file before and after the ACL change, and name the path most likely to be missed in a real audit.",
+    "command_hint": "id analyst && stat -c '%a %U:%G' /srv/vault/data.txt && getfacl /srv/vault/data.txt",
+    "filesystem_paths": [
+      {
+        "path": "/srv/vault/data.txt",
+        "purpose": "The target resource - trace every path that could reach it",
+        "security_significance": "Reachability depends on identity, group, ACLs, escalation, capabilities, and mount - the integration point",
+        "is_critical": true
+      },
+      {
+        "path": "/srv/vault",
+        "purpose": "Containing directory - traversal requires execute permission here",
+        "security_significance": "A common reasoning error: forgetting the directory's execute bit gates access to files within",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Reachability is a question of PATHS, not a single permission - identity, group, ACL, sudo, polkit, capability, and mount can each open a path",
+      "Directory execute permission gates traversal - a file can be 640 but unreachable if the parent dir blocks the user",
+      "ACLs are the most-missed path - ls -l shows only a '+', so a user can have access invisible to a permissions-only audit",
+      "Capabilities like cap_dac_override let a binary bypass file permissions entirely - a path that ignores the file's mode",
+      "Escalation (sudo/polkit) is an indirect path - 'can't read it directly' doesn't mean 'can't read it'"
+    ],
+    "common_mistakes": [
+      "Checking file permissions but forgetting the parent directory's execute bit",
+      "Auditing permissions and never running getfacl (missing the ACL path)",
+      "Ignoring escalation as a path ('they don't have direct access' - but sudo/polkit might)",
+      "Forgetting capability-bearing binaries can bypass permission checks",
+      "Reasoning about one mechanism at a time instead of tracing all paths to the resource"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-3 / AC-6: Access Enforcement / Least Privilege",
+      "ISO 27001 A.9.4: System and application access control",
+      "CIS Benchmark Sections 1, 5, 6: filesystem, authentication, and user/group settings",
+      "Segregation of Duties (SoD): a control verified precisely by path-based access reasoning"
+    ],
+    "verification_command": "getfacl /srv/vault/data.txt 2>/dev/null | grep -c '^user:' || echo 'scenario cleaned up'",
+    "expected_output": "Count of user-specific ACL entries on the file during the scenario (0 before the setfacl, 1 after), or a cleanup confirmation",
+    "hints": [
+      "Ask 'can this principal reach this resource through ANY path?' - then enumerate every path",
+      "Don't forget the parent directory's execute bit - it gates traversal to the file",
+      "Always run getfacl - ls -l's '+' is the only hint, and it's easy to miss",
+      "Escalation and capabilities are indirect paths - 'no direct access' is not 'no access'"
+    ],
+    "next_steps": [
+      "Task 079: Short review - identity and access concepts consolidation",
+      "Task 080: Full user account audit (Phase 2 capstone)",
+      "Task 081: Phase 3 - Network Security begins"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "medium_review",
+    "prerequisites": ["iam_046", "iam_052", "iam_072", "iam_075"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full path-tracing scenario works in WSL2 (setfacl/getfacl may need libacl-bin; getcap may need libcap2-bin). polkit may be absent in minimal WSL - note that as 'path not present' rather than a gap. The path-tracing methodology transfers directly to servers and to cloud access analysis."
+  },
+  {
+    "task_id": "iam_079",
+    "concept_id": "user_modification",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 79,
+    "title": "Short Review: Identity & Access Concepts Consolidation",
+    "what": "A brisk, broad consolidation of Phase 2's key concepts - users, groups, passwords, sudo, PAM, SSH, capabilities, ACLs, and auditing - through rapid-fire questions and quick verification commands, immediately before the Phase 2 capstone.",
+    "why": "Right before the capstone audit, a fast pass over the whole phase surfaces any concept that hasn't fully stuck. It's the warm-up that ensures the capstone tests integration and judgement, not gaps in recall.",
+    "when": "Immediately before the Phase 2 capstone. Refreshing the phase before an interview. Quick self-assessment of identity-and-access knowledge. Diagnosing which concept needs one more review.",
+    "core_principle": "Consolidate Before You Integrate - A quick, complete pass over the components confirms they're all in place before the capstone asks you to use them together.",
+    "career_relevance": {
+      "cloud_security": "Rapid recall of access-control fundamentals underpins fast, confident cloud security work.",
+      "security_engineer": "Interviews probe breadth quickly - fluent, broad recall across identity and access is exactly what's tested.",
+      "devsecops": "Fast, correct recall of these fundamentals keeps security from being the bottleneck in pipeline work."
+    },
+    "instruction": "Rapid consolidation - answer each question, then run the command to confirm. Aim for quick, confident recall.\n\n**Identity:**\n1. Q: How do you check ONLY for accounts with UID 0? Run: `awk -F: '$3==0 {print $1}' /etc/passwd` (expect: only root)\n2. Q: Append user to a group without wiping existing groups? (Answer, then) Run: `id $USER` and confirm you know the -aG syntax\n\n**Passwords & aging:**\n3. Q: Which command shows a user's full password/account aging? Run: `sudo chage -l $USER | head -5`\n4. Q: Difference between password expiry and account expiry? (Answer from memory)\n\n**Sudo:**\n5. Q: What's the ONLY safe way to edit sudoers, and how do you validate syntax? Run: `sudo visudo -c`\n6. Q: Name the three sudoers red flags. (Answer: NOPASSWD: ALL, command wildcards, NOPASSWD on shell-spawners)\n\n**PAM:**\n7. Q: Name PAM's four module types and four control flags. (Answer from memory)\n8. Confirm: `ls /etc/pam.d/ | head -5`\n\n**SSH:**\n9. Q: Two highest-impact sshd_config hardening settings? Run: `sudo grep -iE 'permitrootlogin|passwordauthentication' /etc/ssh/sshd_config 2>/dev/null`\n10. Q: Required permissions for ~/.ssh, a private key, and authorized_keys? (Answer: 700, 600, 600) Run: `ls -la ~/.ssh/ 2>/dev/null`\n\n**Special powers:**\n11. Q: The two commands that together inventory ALL elevated-power files? Run: `find / -perm -4000 -type f 2>/dev/null | wc -l` and recall the getcap one\n12. Q: What does ls -l show when a file has an ACL? (Answer: a '+')\n\n**Auditing:**\n13. Q: Which files should auditd watch for identity security? (Answer: passwd, shadow, group, sudoers, sudoers.d)\n\n**Score yourself:** How many of the 13 could you answer confidently WITHOUT looking back? Anything under 11 - revisit that specific task before the capstone.",
+    "command_hint": "awk -F: '$3==0 {print $1}' /etc/passwd && sudo visudo -c && sudo grep -iE 'permitrootlogin|passwordauthentication' /etc/ssh/sshd_config",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Identity recall checkpoint",
+        "security_significance": "UID 0 check, account structure - core identity knowledge",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Privilege escalation recall checkpoint",
+        "security_significance": "visudo, syntax validation, the three red flags - core sudo knowledge",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/",
+        "purpose": "Authentication framework recall checkpoint",
+        "security_significance": "Four types, four flags - core PAM knowledge",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Remote access recall checkpoint",
+        "security_significance": "Top hardening settings - core SSH knowledge",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Only root should have UID 0 - any other UID 0 account is a critical, immediate finding",
+      "usermod -aG appends, -G replaces - the missing -a silently wipes group memberships",
+      "visudo is the ONLY safe sudoers editor; visudo -c validates syntax before damage is done",
+      "SSH key permissions are enforced by SSH itself - 700/600/600 or the key is silently refused",
+      "A complete privilege audit needs BOTH find -perm -4000 and getcap -r / - and ACLs hide behind a single '+'"
+    ],
+    "common_mistakes": [
+      "Treating consolidation as optional - the gap you skip is the gap the capstone exposes",
+      "Confident-sounding but wrong answers (e.g. -G vs -aG) - verify against the commands",
+      "Not actually scoring yourself honestly and revisiting weak tasks",
+      "Rushing so fast that recall isn't really tested - the point is confident, correct recall",
+      "Skipping the 'why' behind each answer - the capstone needs reasoning, not just commands"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 5 and 6: Access, Authentication, Authorization; User and Group settings",
+      "NIST 800-53 AC and IA families: Access Control; Identification and Authentication",
+      "ISO 27001 A.9: Access Control"
+    ],
+    "verification_command": "ls /etc/pam.d/ | wc -l",
+    "expected_output": "Count of PAM service files - a quick confirmation the authentication framework is intact",
+    "hints": [
+      "Be honest with the self-score - the point is to find gaps BEFORE the capstone, not to feel good",
+      "Anything you had to look up is a task to revisit now, while it's quick to fix",
+      "Recall the 'why' alongside the command - the capstone rewards reasoning",
+      "11+/13 confident answers means you're ready for task 80; below that, targeted review first"
+    ],
+    "next_steps": [
+      "Task 080: Full user account audit - the Phase 2 capstone",
+      "Task 081: Phase 3 - Network Security begins",
+      "Revisit any specific task flagged weak by your self-score"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "short_review",
+    "prerequisites": ["iam_061", "iam_065", "iam_069", "iam_070", "iam_076"],
+    "wsl_compatible": true,
+    "wsl_notes": "All consolidation checks work in WSL. A few commands assume openssh-server is installed for the SSH checks - if absent, recall the answer from memory anyway, since the knowledge is what's being consolidated."
+  },
+  {
+    "task_id": "iam_080",
+    "concept_id": "user_account_audit",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 80,
+    "title": "Phase 2 Capstone: Full User Account & Access Audit",
+    "what": "The Phase 2 capstone: conduct a complete, professional identity-and-access audit of the system - every account, every group, every escalation path, every authentication setting, every filesystem-level grant - and produce a written audit report with findings, risk ratings, and prioritized remediation.",
+    "why": "Phase 2 built every piece of identity and access control. This capstone proves you can wield them together as a working professional does - producing the kind of audit report that security engineers, cloud security engineers, and DevSecOps practitioners deliver as core job output. Passing this means you're ready for Phase 3.",
+    "when": "This IS the work. Access audits are recurring deliverables in every security role. This exact exercise - assess the system, write the report - is what you'll do on the job and demonstrate in interviews.",
+    "core_principle": "Audit, Assess, Report - Identity-and-access mastery is the ability to comprehensively assess a system's access posture and communicate findings and fixes clearly. The report is the product.",
+    "career_relevance": {
+      "cloud_security": "Cloud access audits (IAM users, roles, policies, key age, MFA) are a primary cloud security deliverable - this capstone is its on-host foundation.",
+      "security_engineer": "The access audit report is a defining security-engineering work product. Doing it end-to-end, well, is exactly what gets you hired.",
+      "devsecops": "Auditing identity and access posture - and codifying the fixes - is core DevSecOps. This capstone is the manual skill behind the automation."
+    },
+    "instruction": "Conduct a full identity-and-access audit and write a report. Work the sections, collect findings, then produce the deliverable.\n\n**SECTION A - Accounts:**\n1. Total accounts; interactive (shell) accounts: `wc -l < /etc/passwd; grep -E ':/bin/(bash|sh|zsh)$' /etc/passwd | wc -l`\n2. UID 0 accounts (MUST be only root): `awk -F: '$3==0 {print $1}' /etc/passwd`\n3. Duplicate UIDs (should be none): `cut -d: -f3 /etc/passwd | sort | uniq -d`\n4. Empty-password accounts (critical): `sudo awk -F: '($2==\"\"){print $1}' /etc/shadow`\n5. Accounts with no aging / never-expiring passwords: `sudo awk -F: '($5==\"\"||$5==99999){print $1}' /etc/shadow | head -10`\n6. System accounts with a real shell (should generally not): `awk -F: '$3<1000 && $3>0 && $7 ~ /(bash|sh)$/ {print $1}' /etc/passwd`\n\n**SECTION B - Groups & escalation:**\n7. Privileged group membership: `getent group sudo wheel adm 2>/dev/null`\n8. Sudo rules and drop-ins: `sudo grep -vE '^#|^$' /etc/sudoers; sudo cat /etc/sudoers.d/* 2>/dev/null | grep -vE '^#|^$'`\n9. Dangerous sudo patterns: `sudo grep -rE 'NOPASSWD.*ALL|=.*\\*' /etc/sudoers /etc/sudoers.d/ 2>/dev/null`\n\n**SECTION C - Authentication:**\n10. SSH posture: `sudo grep -iE 'permitrootlogin|passwordauthentication|maxauthtries' /etc/ssh/sshd_config; sudo sshd -t && echo 'sshd OK'`\n11. PAM hardening modules present?: `grep -rE 'faillock|pwquality' /etc/pam.d/ 2>/dev/null`\n12. Password policy: `grep -E '^PASS_MAX_DAYS|^PASS_MIN_DAYS' /etc/login.defs`\n\n**SECTION D - Filesystem-level grants:**\n13. SUID/SGID inventory: `find / -xdev \\( -perm -4000 -o -perm -2000 \\) -type f 2>/dev/null | wc -l`\n14. Capability-bearing files: `getcap -r / 2>/dev/null`\n15. World-writable system files (critical): `find /etc /usr /bin /sbin -xdev -type f -perm -002 2>/dev/null`\n16. Critical file permissions: `stat -c '%a %U:%G %n' /etc/passwd /etc/shadow /etc/group /etc/sudoers`\n\n**SECTION E - Activity:**\n17. Recent logins: `last -n 15`\n18. Recent auth failures/successes: `sudo grep -E 'Failed|Accepted' /var/log/auth.log 2>/dev/null | tail -15`\n\n**THE DELIVERABLE - write a structured audit report:**\n```\nIDENTITY & ACCESS AUDIT REPORT\nSystem: <hostname>   Date: <date>   Auditor: <you>\n\n1. EXECUTIVE SUMMARY  (3-4 sentences: overall posture, headline risk)\n2. CRITICAL FINDINGS   (anything that is immediate risk - empty passwords, extra UID 0,\n                        world-writable system files, NOPASSWD: ALL, root SSH + password auth)\n3. HIGH / MEDIUM FINDINGS  (weak aging, missing lockout, excess privileged group members,\n                            unexpected SUID, system accounts with shells)\n4. WHAT THE SYSTEM DOES WELL  (at least one - balanced reporting builds credibility)\n5. PRIORITIZED REMEDIATION  (numbered, most important first, each with the concrete fix)\n6. RISK RATING  (Critical / High / Medium / Low - with one-sentence justification)\n```\n\nThis report is the artefact. It is what you would hand to a manager, attach to a ticket, or talk through in an interview. Make it clear, specific, and actionable.",
+    "command_hint": "awk -F: '$3==0 {print $1}' /etc/passwd && sudo awk -F: '($2==\"\"){print $1}' /etc/shadow && find /etc /usr -xdev -type f -perm -002 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Account inventory - the audit's starting point",
+        "security_significance": "UID 0 accounts, duplicate UIDs, system accounts with shells - core account findings",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Credential-state ground truth",
+        "security_significance": "Empty passwords and never-expiring passwords are among the most serious findings",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Privilege escalation policy",
+        "security_significance": "NOPASSWD: ALL and command wildcards are critical escalation findings",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Remote authentication posture",
+        "security_significance": "Root login and password auth settings are headline authentication findings",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Activity evidence",
+        "security_significance": "Recent auth failures/successes provide the 'is this being attacked now?' context",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "More than one UID 0 account, any empty-password account, or any world-writable system file = critical, report immediately",
+      "NOPASSWD: ALL or command wildcards in sudoers = critical privilege-escalation findings",
+      "PermitRootLogin yes combined with PasswordAuthentication yes = the classic exposed brute-force target",
+      "Missing PAM faillock/pwquality means lockout and complexity aren't enforced regardless of other settings",
+      "A professional audit report rates risk, prioritizes fixes, AND notes strengths - balanced reporting is credible reporting"
+    ],
+    "common_mistakes": [
+      "Collecting command output but never producing the structured written report - the report IS the deliverable",
+      "Listing findings flat, with no risk rating or prioritization",
+      "Only reporting problems and never noting what the system does well (undermines credibility)",
+      "Vague remediation ('improve SSH') instead of concrete, actionable fixes",
+      "Auditing accounts and sudo but skipping filesystem-level grants (SUID, capabilities, world-writable files)",
+      "Not connecting findings - e.g. failing to note that root SSH + password auth + no lockout compound each other"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC and IA families: Access Control; Identification and Authentication",
+      "CIS Benchmark Sections 5 and 6: Access/Authentication/Authorization; Users and Groups",
+      "ISO 27001 A.9: Access Control",
+      "NIST 800-53 CA-2 / CA-7: Security Assessments / Continuous Monitoring"
+    ],
+    "verification_command": "echo 'Phase 2 Capstone complete - identity & access audit report produced. 80 tasks done.'",
+    "expected_output": "Confirmation - and, more importantly, your completed written audit report",
+    "hints": [
+      "This consolidates every Phase 2 skill (tasks 41-79) - the audit sections map directly to what you learned",
+      "Collect findings as you work the sections, THEN write the structured report - that's the professional workflow",
+      "Critical findings first: extra UID 0, empty passwords, world-writable system files, NOPASSWD: ALL, exposed root SSH",
+      "A great report rates risk, prioritizes concrete fixes, AND credits what's done well",
+      "Save this report - it's a portfolio piece and a model for the audits you'll do professionally"
+    ],
+    "next_steps": [
+      "Phase 2 complete - Identity & Access Control mastered end-to-end",
+      "Task 081: Phase 3 - Network Security begins (builds directly on Phases 1 and 2)",
+      "Phase 3 covers: firewalls, network segmentation, SSH tunnelling, port security, network monitoring",
+      "Career goal: each phase brings you closer to graduate-scheme readiness"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 30,
+    "exposure_type": "mastery",
+    "prerequisites": ["iam_065", "iam_066", "iam_075", "iam_077", "iam_078", "iam_079"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full audit works in WSL2; some checks assume openssh-server/auditd are installed (note their absence as a finding or skip with a note). Findings will be simpler than a production server, but the audit methodology and - crucially - the report-writing skill transfer directly to real cloud and server environments and to interviews."
+  }
+]

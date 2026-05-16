@@ -1,0 +1,750 @@
+[
+  {
+    "task_id": "iam_041",
+    "concept_id": "user_creation",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 41,
+    "title": "Create Users the Right Way",
+    "what": "Use `useradd` and `adduser` to create user accounts properly. Understand UID assignment, home directory creation, default shell, and the files modified.",
+    "why": "Every account is a potential entry point. Creating users correctly - with proper shells, home directories, and group memberships - is foundational access control. Sloppy user creation creates security holes that persist for years.",
+    "when": "Onboarding employees. Creating service accounts. Setting up CI/CD runners. Provisioning systems. Every time someone needs access to a system. This is daily ops work.",
+    "core_principle": "Provisioning Discipline - Accounts created carelessly become security debt. Do it right the first time.",
+    "career_relevance": {
+      "cloud_security": "IAM user creation in AWS/Azure/GCP follows the same principles - UID equivalents, default permissions, group membership.",
+      "security_engineer": "Account lifecycle management is core security work. Creation is step one of identity governance.",
+      "devsecops": "Service accounts for pipelines must be created with least privilege. Same useradd discipline applies."
+    },
+    "instruction": "Practice proper user creation (in a safe test environment):\n1. Check current users: `tail -5 /etc/passwd`\n2. Create a test user with home dir: `sudo useradd -m -s /bin/bash testuser1`\n3. Verify creation: `grep testuser1 /etc/passwd`\n4. Check home directory created: `ls -ld /home/testuser1`\n5. Check the UID assigned: `id testuser1`\n6. See what group was created: `grep testuser1 /etc/group`\n7. Create a service account (no login): `sudo useradd -r -s /usr/sbin/nologin svcaccount1`\n8. Compare: `grep -E 'testuser1|svcaccount1' /etc/passwd`\n9. Cleanup: `sudo userdel -r testuser1 2>/dev/null; sudo userdel svcaccount1 2>/dev/null`",
+    "command_hint": "sudo useradd -m -s /bin/bash testuser1 && id testuser1",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "User account database - modified by useradd",
+        "security_significance": "New line added per user. Format reveals UID, shell, home.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Password database - modified by useradd",
+        "security_significance": "New user gets locked password (! or *) until set",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/group",
+        "purpose": "Group database - useradd creates user's primary group",
+        "security_significance": "Default behavior creates per-user group (good security practice)",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/skel/",
+        "purpose": "Template directory copied to new user homes",
+        "security_significance": "Contents become every new user's defaults - audit it",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/default/useradd",
+        "purpose": "Default settings for useradd",
+        "security_significance": "Controls default shell, home location - security relevant",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Users without -m have no home directory (breaks many things)",
+      "Service accounts should have /usr/sbin/nologin shell (can't login interactively)",
+      "-r flag creates system account (UID < 1000, no aging)",
+      "Default umask in /etc/skel affects new users' file permissions"
+    ],
+    "common_mistakes": [
+      "Forgetting -m (no home directory created)",
+      "Giving service accounts a real shell (/bin/bash) - security risk",
+      "Not setting a password (account exists but unusable, or worse, no password)",
+      "Using useradd vs adduser inconsistently (adduser is interactive wrapper)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.4.2: Ensure system accounts are secured",
+      "CIS Benchmark 5.4.1.4: Ensure inactive password lock is configured",
+      "NIST 800-53 AC-2: Account Management"
+    ],
+    "verification_command": "grep -c '/bin/bash' /etc/passwd",
+    "expected_output": "Number of accounts with bash shell",
+    "hints": [
+      "-m creates home, -s sets shell, -r makes it a system account",
+      "adduser (Debian) is interactive and friendlier; useradd is the low-level tool",
+      "Service accounts: use -r and -s /usr/sbin/nologin"
+    ],
+    "next_steps": [
+      "Task 042: Set and manage passwords",
+      "Task 043: Modify users with usermod",
+      "Task 048: Service account hardening"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 8,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_024"],
+    "wsl_compatible": true,
+    "wsl_notes": "User creation works fully in WSL. Created users are WSL-only, separate from Windows accounts."
+  },
+  {
+    "task_id": "iam_042",
+    "concept_id": "password_management",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 42,
+    "title": "Password Management and Aging",
+    "what": "Set passwords with `passwd`, configure password aging with `chage`, and understand the /etc/shadow fields. Lock and unlock accounts.",
+    "why": "Passwords are the front line of authentication. Weak or never-expiring passwords are exploited constantly. Password aging forces rotation; account locking stops compromised accounts. This is access control 101.",
+    "when": "Onboarding users. Responding to compromised accounts (lock immediately). Enforcing compliance (password rotation). Disabling departed employees. Security audits. Incident response.",
+    "core_principle": "Credential Lifecycle - Passwords have a lifecycle: set, age, expire, rotate. Manage every stage.",
+    "career_relevance": {
+      "cloud_security": "Cloud IAM password policies, key rotation - same lifecycle thinking. AWS access key rotation mirrors this.",
+      "security_engineer": "Account lockdown during incidents is critical. Password policy enforcement is steady audit work.",
+      "devsecops": "Service credential rotation in pipelines. Secrets have the same lifecycle as passwords."
+    },
+    "instruction": "Practice password management (use a test user):\n1. Create test user: `sudo useradd -m -s /bin/bash pwtest`\n2. View shadow entry: `sudo grep pwtest /etc/shadow`\n3. Set a password: `sudo passwd pwtest` (enter a test password twice)\n4. View aging info: `sudo chage -l pwtest`\n5. Set password to expire in 90 days: `sudo chage -M 90 pwtest`\n6. Set minimum password age: `sudo chage -m 7 pwtest`\n7. Force password change on next login: `sudo chage -d 0 pwtest`\n8. Lock the account: `sudo passwd -l pwtest`\n9. Check locked status: `sudo passwd -S pwtest`\n10. Unlock: `sudo passwd -u pwtest`\n11. Cleanup: `sudo userdel -r pwtest`",
+    "command_hint": "sudo chage -l $USER",
+    "filesystem_paths": [
+      {
+        "path": "/etc/shadow",
+        "purpose": "Stores password hashes and aging data",
+        "security_significance": "9 fields: name, hash, last change, min age, max age, warn, inactive, expire, reserved",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/login.defs",
+        "purpose": "System-wide password aging defaults",
+        "security_significance": "PASS_MAX_DAYS, PASS_MIN_DAYS, PASS_WARN_AGE set here",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/common-password",
+        "purpose": "PAM password policy (Debian)",
+        "security_significance": "Password complexity rules enforced here",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Locked accounts have ! prepended to hash in /etc/shadow",
+      "Empty password field = no password required (critical vulnerability)",
+      "Password aging forces rotation - limits exposure window of leaked passwords",
+      "chage -d 0 forces immediate password change (use after temporary password)"
+    ],
+    "common_mistakes": [
+      "Confusing passwd -l (lock) with passwd -d (delete password - dangerous!)",
+      "Setting max age without warning period (users surprised by expiry)",
+      "Not understanding the 9 shadow fields",
+      "Locking your own account with no other admin access"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.4.1.1: Ensure password expiration is 365 days or less",
+      "CIS Benchmark 5.4.1.2: Ensure minimum days between password changes",
+      "NIST 800-63B: Digital Identity Guidelines (modern password guidance)"
+    ],
+    "verification_command": "sudo passwd -S $USER 2>/dev/null || passwd -S $USER 2>/dev/null",
+    "expected_output": "Username followed by password status (P=usable, L=locked, NP=no password)",
+    "hints": [
+      "chage -l shows all aging info in readable form",
+      "passwd -S shows status: P (password set), L (locked), NP (no password)",
+      "passwd -l locks, passwd -u unlocks, passwd -d DELETES password (avoid!)"
+    ],
+    "next_steps": [
+      "Task 043: Modify accounts with usermod",
+      "Task 049: Password policy enforcement",
+      "Task 053: PAM authentication modules"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 10,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_041"],
+    "wsl_compatible": true,
+    "wsl_notes": "Password management works in WSL. Note WSL passwords are separate from Windows credentials."
+  },
+  {
+    "task_id": "iam_043",
+    "concept_id": "user_modification",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 43,
+    "title": "Modify Accounts with usermod",
+    "what": "Use `usermod` to change existing accounts: add to groups, change shell, lock accounts, change home directory, set account expiration.",
+    "why": "Accounts change over time - promotions, role changes, departures. Modifying accounts correctly maintains security. Adding someone to the wrong group grants unintended access; the wrong shell change can lock someone out.",
+    "when": "Role changes. Adding group memberships for new responsibilities. Disabling departing employees. Incident response (lock compromised accounts). Fixing misconfigured accounts.",
+    "core_principle": "Access Evolution - Access needs change. Modify deliberately, with full awareness of what each change grants.",
+    "career_relevance": {
+      "cloud_security": "Modifying IAM roles, changing policy attachments - same careful modification mindset.",
+      "security_engineer": "Group membership changes are access grants. Each one is a security decision.",
+      "devsecops": "Adjusting service account permissions as pipelines evolve. Same discipline required."
+    },
+    "instruction": "Practice account modification:\n1. Create test user and group: `sudo useradd -m modtest && sudo groupadd developers`\n2. Check current groups: `groups modtest`\n3. Add to a supplementary group: `sudo usermod -aG developers modtest`\n4. Verify: `groups modtest`\n5. Change the shell: `sudo usermod -s /bin/sh modtest && grep modtest /etc/passwd`\n6. Lock the account: `sudo usermod -L modtest && sudo passwd -S modtest`\n7. Set account expiration date: `sudo usermod -e 2026-12-31 modtest && sudo chage -l modtest | grep Account`\n8. Unlock: `sudo usermod -U modtest`\n9. Cleanup: `sudo userdel -r modtest; sudo groupdel developers`",
+    "command_hint": "sudo usermod -aG developers modtest && groups modtest",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Modified when changing shell, home, GECOS, UID",
+        "security_significance": "Shell changes affect login capability",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/group",
+        "purpose": "Modified when adding/removing group memberships",
+        "security_significance": "Group membership = access grant. Critical to audit.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Modified when locking/unlocking or setting expiration",
+        "security_significance": "Lock state and expiration controlled here",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "usermod -aG (append) vs usermod -G (replace) - forgetting -a removes all other groups!",
+      "usermod -L locks by prepending ! to password hash",
+      "usermod -e sets account expiration (good for contractors, temp staff)",
+      "Changing shell to nologin/false effectively disables interactive login"
+    ],
+    "common_mistakes": [
+      "CRITICAL: Using -G without -a (replaces ALL groups - removes existing memberships)",
+      "Confusing -L (lock) with -l (login name change)",
+      "Changing UID of user with existing files (orphans those files)",
+      "Not verifying changes with groups/id/grep afterward"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-2: Account Management - modification procedures",
+      "CIS Benchmark 5.4.1.5: Ensure inactive accounts are disabled",
+      "ISO 27001 A.9.2.6: Removal or adjustment of access rights"
+    ],
+    "verification_command": "groups $USER",
+    "expected_output": "Your username and all groups you belong to",
+    "hints": [
+      "ALWAYS use -aG together (append to Groups) - never just -G",
+      "-L locks, -U unlocks, -e sets expiry date (YYYY-MM-DD)",
+      "Verify every change: groups, id, or grep the relevant file"
+    ],
+    "next_steps": [
+      "Task 044: Delete accounts safely",
+      "Task 045: Group management strategy",
+      "Task 050: Sudo configuration"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 9,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_042"],
+    "wsl_compatible": true,
+    "wsl_notes": "usermod works fully in WSL for WSL-managed accounts."
+  },
+  {
+    "task_id": "iam_044",
+    "concept_id": "user_deletion",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 44,
+    "title": "Delete Accounts Safely - The Offboarding Process",
+    "what": "Use `userdel` to remove accounts. Understand what to preserve (files for audit), what to remove (access), and how to handle orphaned files.",
+    "why": "Offboarding done wrong leaves backdoors. Forgotten accounts of departed employees are a top breach vector. But deleting too aggressively destroys evidence and breaks file ownership. Balance is key.",
+    "when": "Employee departures. Decommissioning service accounts. Cleaning up test accounts. Removing compromised accounts (after evidence preservation). Regular access reviews.",
+    "core_principle": "Clean Offboarding - Departed users must lose ALL access, but their footprint may be needed for audit.",
+    "career_relevance": {
+      "cloud_security": "Deprovisioning cloud IAM users, removing access keys - same offboarding rigor.",
+      "security_engineer": "Stale accounts are audit findings and breach vectors. Offboarding hygiene is core security.",
+      "devsecops": "Removing old service accounts, rotating out deprecated pipeline credentials."
+    },
+    "instruction": "Practice safe account deletion:\n1. Create test user with files: `sudo useradd -m deltest && echo 'test' | sudo tee /home/deltest/file.txt`\n2. Create a file owned by them elsewhere: `sudo touch /tmp/deltest_file && sudo chown deltest /tmp/deltest_file`\n3. BEFORE deleting - find their files: `sudo find / -user deltest 2>/dev/null`\n4. Option A - Delete user, KEEP home (for audit): `sudo userdel deltest`\n5. Check home still exists: `ls -ld /home/deltest`\n6. Find now-orphaned files: `sudo find / -nouser 2>/dev/null | head -5`\n7. Recreate and fully remove: `sudo useradd -m deltest2 && sudo userdel -r deltest2`\n8. Cleanup orphans: `sudo rm -rf /home/deltest /tmp/deltest_file`",
+    "command_hint": "sudo find / -user deltest 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/home/[user]",
+        "purpose": "User's home - userdel -r removes it, userdel alone keeps it",
+        "security_significance": "May contain evidence. Preserve during incident-related deletions.",
+        "is_critical": true
+      },
+      {
+        "path": "/var/spool/cron/crontabs/",
+        "purpose": "User crontabs - may persist after userdel",
+        "security_significance": "Orphaned crontab = potential persistence mechanism left behind",
+        "is_critical": true
+      },
+      {
+        "path": "/var/mail/",
+        "purpose": "User mail spool",
+        "security_significance": "May contain sensitive communications - handle per policy",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "userdel without -r leaves home directory (orphaned files with old UID)",
+      "Orphaned files (nouser) can be 'claimed' if UID is reused - security risk",
+      "Always find ALL user's files BEFORE deletion (find -user)",
+      "Cron jobs, at jobs, systemd timers may survive userdel - check separately",
+      "For incident response: preserve everything, lock account instead of deleting"
+    ],
+    "common_mistakes": [
+      "Using userdel -r during incident (destroys evidence)",
+      "Forgetting to find files OUTSIDE the home directory",
+      "Not checking for crontabs, scheduled tasks, running processes",
+      "Reusing UIDs - new user 'inherits' old user's orphaned files"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 6.1.11: Ensure no unowned files or directories exist",
+      "NIST 800-53 AC-2(3): Disable accounts of departed users",
+      "ISO 27001 A.9.2.6: Removal of access rights"
+    ],
+    "verification_command": "sudo find / -nouser 2>/dev/null | wc -l",
+    "expected_output": "Count of orphaned files (ideally 0 on a clean system)",
+    "hints": [
+      "userdel keeps home; userdel -r removes home and mail spool",
+      "ALWAYS run `find / -user [name]` before deleting",
+      "During incidents: lock (usermod -L) instead of delete - preserve evidence"
+    ],
+    "next_steps": [
+      "Task 045: Group management strategy",
+      "Task 080: User account audit",
+      "Task 191: Incident response - account compromise"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 9,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_043"],
+    "wsl_compatible": true,
+    "wsl_notes": "Account deletion works in WSL. Practice freely - these are WSL-only accounts."
+  },
+  {
+    "task_id": "iam_045",
+    "concept_id": "group_management",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 45,
+    "title": "Group Management Strategy",
+    "what": "Create and manage groups with `groupadd`, `groupmod`, `gpasswd`. Understand primary vs supplementary groups and group-based access control strategy.",
+    "why": "Groups are how Linux scales access control. Instead of granting permissions to 50 individuals, you grant to a group. Good group strategy makes access manageable; bad group strategy creates chaos and security gaps.",
+    "when": "Designing access for teams. Setting up shared project directories. Implementing role-based access. Onboarding (add to appropriate groups). Restructuring permissions.",
+    "core_principle": "Role-Based Thinking - Don't manage individuals; manage roles. Groups are roles. Assign people to roles.",
+    "career_relevance": {
+      "cloud_security": "Cloud IAM groups/roles work identically. Group-based access is THE scalable model everywhere.",
+      "security_engineer": "RBAC design is core security architecture. Groups are the building blocks.",
+      "devsecops": "CI/CD permission groups, deployment role groups - same group strategy at scale."
+    },
+    "instruction": "Practice group strategy:\n1. Create role-based groups: `sudo groupadd webadmins && sudo groupadd developers && sudo groupadd auditors`\n2. List all groups: `getent group | tail -10`\n3. Create users: `sudo useradd -m alice && sudo useradd -m bob`\n4. Assign to roles: `sudo usermod -aG developers alice && sudo usermod -aG webadmins,developers bob`\n5. Check memberships: `groups alice && groups bob`\n6. Add member with gpasswd: `sudo gpasswd -a alice auditors`\n7. Remove member: `sudo gpasswd -d alice auditors`\n8. See group from group's perspective: `getent group developers`\n9. Set up a shared directory: `sudo mkdir /srv/devshare && sudo chgrp developers /srv/devshare && sudo chmod 2770 /srv/devshare`\n10. Cleanup: `sudo userdel -r alice; sudo userdel -r bob; sudo groupdel webadmins; sudo groupdel developers; sudo groupdel auditors; sudo rm -rf /srv/devshare`",
+    "command_hint": "sudo groupadd developers && getent group developers",
+    "filesystem_paths": [
+      {
+        "path": "/etc/group",
+        "purpose": "Group definitions and memberships",
+        "security_significance": "Format: groupname:x:GID:member1,member2 - audit memberships regularly",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/gshadow",
+        "purpose": "Group passwords and admins",
+        "security_significance": "Group admins can add/remove members - track these",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Primary group (in /etc/passwd) vs supplementary groups (in /etc/group)",
+      "SGID bit on directory (chmod 2770) = new files inherit the group",
+      "Sensitive groups (sudo, wheel, docker, adm) grant powerful access",
+      "Membership in 'docker' group is effectively root (docker can mount anything)"
+    ],
+    "common_mistakes": [
+      "Not understanding primary vs supplementary group distinction",
+      "Adding users to powerful groups (docker, sudo) without realizing the implication",
+      "Forgetting SGID on shared directories (files get wrong group)",
+      "Creating too many groups (unmanageable) or too few (over-permissive)"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-2: Account Management includes group management",
+      "CIS Benchmark 6.2.x: Group-related checks",
+      "RBAC (Role-Based Access Control) - NIST RBAC model"
+    ],
+    "verification_command": "getent group | wc -l",
+    "expected_output": "Total number of groups on the system",
+    "hints": [
+      "Primary group set at user creation; supplementary groups added with usermod -aG",
+      "gpasswd -a (add) and gpasswd -d (delete) manage membership",
+      "chmod 2xxx sets SGID - crucial for shared directories"
+    ],
+    "next_steps": [
+      "Task 046: File ACLs - beyond basic permissions",
+      "Task 050: Sudo configuration",
+      "Task 047: Special permission bits review"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_043"],
+    "wsl_compatible": true,
+    "wsl_notes": "Group management works fully in WSL."
+  },
+  {
+    "task_id": "iam_046",
+    "concept_id": "file_acls",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 46,
+    "title": "File ACLs - Beyond Basic Permissions",
+    "what": "Use `getfacl` and `setfacl` to set Access Control Lists - fine-grained permissions beyond the basic owner/group/other model.",
+    "why": "Basic permissions (owner/group/other) can't express 'Alice can read, Bob can write, everyone else nothing'. ACLs can. Real-world access requirements often exceed what basic permissions allow. ACLs fill the gap.",
+    "when": "Complex sharing requirements. When basic permissions can't express the need. Granting one-off access without changing group structure. Securing files that multiple specific users need.",
+    "core_principle": "Granular Control - When the simple model isn't enough, ACLs provide precision. Right access for the right person.",
+    "career_relevance": {
+      "cloud_security": "Cloud storage ACLs (S3 ACLs, Azure RBAC at resource level) - same fine-grained concept.",
+      "security_engineer": "ACLs appear in audits. Understanding them is necessary to assess true access.",
+      "devsecops": "Shared build artifacts, multi-team resources often need ACLs for proper isolation."
+    },
+    "instruction": "Practice ACLs:\n1. Create test setup: `sudo useradd -m acltest1 && sudo useradd -m acltest2 && touch ~/acl_demo.txt`\n2. View default ACL: `getfacl ~/acl_demo.txt`\n3. Grant specific user read access: `setfacl -m u:acltest1:r ~/acl_demo.txt`\n4. Grant another user read+write: `setfacl -m u:acltest2:rw ~/acl_demo.txt`\n5. View the ACL now: `getfacl ~/acl_demo.txt`\n6. Notice the '+' in ls: `ls -l ~/acl_demo.txt`\n7. Set a group ACL: `setfacl -m g:acltest1:r ~/acl_demo.txt`\n8. Remove a specific ACL: `setfacl -x u:acltest1 ~/acl_demo.txt`\n9. Remove ALL ACLs: `setfacl -b ~/acl_demo.txt`\n10. Cleanup: `rm ~/acl_demo.txt; sudo userdel -r acltest1; sudo userdel -r acltest2`",
+    "command_hint": "getfacl ~/acl_demo.txt",
+    "filesystem_paths": [
+      {
+        "path": "~/acl_demo.txt",
+        "purpose": "Test file for ACL practice",
+        "security_significance": "Files with ACLs show '+' in ls -l output",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "ACLs are easy to MISS - ls -l only shows '+', not the actual ACL",
+      "Audit tools must use getfacl, not just ls, to see true access",
+      "Default ACLs on directories propagate to new files (powerful but risky)",
+      "ACL mask limits maximum effective permissions - can cause confusion"
+    ],
+    "common_mistakes": [
+      "Forgetting ACLs exist when auditing (ls -l shows only '+')",
+      "Not checking the mask (effective permissions may be less than granted)",
+      "Setting ACLs on filesystems that don't support them",
+      "Overusing ACLs when group restructuring would be cleaner"
+    ],
+    "industry_standards": [
+      "POSIX.1e ACL standard",
+      "CIS Benchmark: File permission audits should include ACLs",
+      "NIST 800-53 AC-3: Access Enforcement"
+    ],
+    "verification_command": "getfacl /etc/passwd 2>/dev/null | head -5",
+    "expected_output": "ACL listing showing owner, group, and permission entries",
+    "hints": [
+      "setfacl -m modifies, -x removes specific entry, -b removes all",
+      "u:username:perms for users, g:groupname:perms for groups",
+      "The '+' after permissions in ls -l means an ACL is present"
+    ],
+    "next_steps": [
+      "Task 047: Special permission bits (SUID/SGID/sticky)",
+      "Task 048: Short review - user management",
+      "Task 145: Filesystem security auditing"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_045"],
+    "wsl_compatible": true,
+    "wsl_notes": "ACLs work in WSL2 on the Linux filesystem. The acl package may need installation: sudo apt install acl. ACLs don't work on Windows-mounted (/mnt/c) paths."
+  },
+  {
+    "task_id": "iam_047",
+    "concept_id": "special_permissions",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 47,
+    "title": "Special Permission Bits - SUID, SGID, Sticky",
+    "what": "Understand and use the three special permission bits: SUID (run as file owner), SGID (run as group / inherit group), and the sticky bit (restrict deletion).",
+    "why": "Special bits are powerful and dangerous. SUID root binaries are the #1 privilege escalation target. SGID enables collaboration. The sticky bit secures shared directories. Misuse = serious vulnerabilities.",
+    "when": "Auditing for privilege escalation paths (find SUID files). Setting up shared directories (sticky bit). Configuring collaborative spaces (SGID). Security hardening. Investigating compromises.",
+    "core_principle": "Power and Danger - Special bits grant special powers. With power comes risk. Audit relentlessly.",
+    "career_relevance": {
+      "cloud_security": "SUID abuse is a classic privilege escalation in cloud instances. Auditing for it is essential.",
+      "security_engineer": "SUID/SGID audits are standard. GTFOBins-style privilege escalation starts with finding these.",
+      "devsecops": "Container images should minimize SUID binaries. Scanning for them is a pipeline security check."
+    },
+    "instruction": "Explore special permissions:\n1. Find SUID binaries (run as owner): `find /usr/bin -perm -4000 -type f 2>/dev/null`\n2. Examine one: `ls -l /usr/bin/passwd` (note the 's' in owner position)\n3. Why? passwd needs to write /etc/shadow (root-owned): `ls -l /etc/shadow`\n4. Find SGID binaries: `find /usr/bin -perm -2000 -type f 2>/dev/null`\n5. See the sticky bit: `ls -ld /tmp` (note 't' at end)\n6. Create a shared dir with SGID + sticky: `sudo mkdir /srv/shared && sudo chmod 3775 /srv/shared && ls -ld /srv/shared`\n7. Set SUID on a test file (demo only): `touch ~/suid_test && chmod u+s ~/suid_test && ls -l ~/suid_test`\n8. Remove it: `chmod u-s ~/suid_test && rm ~/suid_test`\n9. Cleanup: `sudo rm -rf /srv/shared`",
+    "command_hint": "find /usr/bin -perm -4000 -type f 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/usr/bin/passwd",
+        "purpose": "Classic SUID root binary - lets users change their password",
+        "security_significance": "SUID root is necessary here but each SUID binary is attack surface",
+        "is_critical": true
+      },
+      {
+        "path": "/usr/bin/sudo",
+        "purpose": "SUID root - the privilege escalation tool itself",
+        "security_significance": "Must be intact and correctly permissioned",
+        "is_critical": true
+      },
+      {
+        "path": "/tmp",
+        "purpose": "Sticky bit directory - users can't delete others' files",
+        "security_significance": "Sticky bit (1xxx) prevents deletion vandalism in shared dirs",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "SUID root binary with a vulnerability = instant privilege escalation",
+      "Numeric: 4xxx=SUID, 2xxx=SGID, 1xxx=sticky (combine: 7xxx = all three)",
+      "Attackers create SUID root shells as backdoors - audit for unexpected SUID",
+      "GTFOBins documents how legitimate SUID binaries can be abused",
+      "Sticky bit on /tmp is essential - prevents users deleting each other's files"
+    ],
+    "common_mistakes": [
+      "Not auditing SUID binaries regularly (they're privilege escalation paths)",
+      "Setting SUID on shell scripts (often ignored by kernel, but dangerous if not)",
+      "Confusing the numeric positions (4=SUID, 2=SGID, 1=sticky)",
+      "Forgetting sticky bit on world-writable shared directories"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 6.1.13: Audit SUID executables",
+      "CIS Benchmark 6.1.14: Audit SGID executables",
+      "CIS Benchmark 1.1.x: Ensure sticky bit is set on world-writable directories",
+      "MITRE ATT&CK T1548.001: Setuid and Setgid"
+    ],
+    "verification_command": "find /usr/bin -perm -4000 -type f 2>/dev/null | wc -l",
+    "expected_output": "Count of SUID binaries in /usr/bin (typically 5-15)",
+    "hints": [
+      "'s' in owner execute position = SUID; 's' in group = SGID; 't' at end = sticky",
+      "Numeric: prepend 4 (SUID), 2 (SGID), 1 (sticky) to normal mode",
+      "Maintain a baseline of expected SUID files - investigate any new ones"
+    ],
+    "next_steps": [
+      "Task 048: Short review - user management",
+      "Task 050: Sudo configuration deep dive",
+      "Task 155: Privilege escalation hunting"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_046", "foundation_036"],
+    "wsl_compatible": true,
+    "wsl_notes": "Special bits work in WSL2. The set of SUID binaries may be smaller than a full server install."
+  },
+  {
+    "task_id": "iam_048",
+    "concept_id": "user_creation",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 48,
+    "title": "Short Review: User Lifecycle Management",
+    "what": "Review the complete user lifecycle by performing a full onboarding-to-offboarding scenario for a fictional employee.",
+    "why": "User lifecycle management is constant security work. Reviewing the full flow - create, configure, modify, disable, delete - consolidates the skills. Real jobs do this daily.",
+    "when": "This IS the daily work of identity management. Every employee, contractor, and service account goes through this lifecycle.",
+    "core_principle": "Lifecycle Discipline - Every account has a beginning, middle, and end. Manage all three deliberately.",
+    "career_relevance": {
+      "cloud_security": "Cloud identity lifecycle is the same flow. Onboarding/offboarding automation is highly valued.",
+      "security_engineer": "Identity governance is a core security domain. This flow is its foundation.",
+      "devsecops": "Service account lifecycle in pipelines mirrors human account lifecycle."
+    },
+    "instruction": "Complete employee lifecycle scenario - 'Carol joins, changes role, then leaves':\n\n**Onboarding:**\n1. Create Carol's account: `sudo useradd -m -s /bin/bash -c 'Carol Smith' carol`\n2. Set initial password: `sudo passwd carol` (set a temp password)\n3. Force password change on first login: `sudo chage -d 0 carol`\n4. Add to her team: `sudo groupadd marketing 2>/dev/null; sudo usermod -aG marketing carol`\n5. Verify onboarding: `id carol && sudo chage -l carol | head -3`\n\n**Role change (promoted to manager):**\n6. Add manager group: `sudo groupadd managers 2>/dev/null; sudo usermod -aG managers carol`\n7. Verify: `groups carol`\n\n**Offboarding (Carol leaves):**\n8. Immediately lock account: `sudo usermod -L carol`\n9. Find all her files: `sudo find / -user carol 2>/dev/null`\n10. Disable login shell: `sudo usermod -s /usr/sbin/nologin carol`\n11. Verify offboarded: `sudo passwd -S carol`\n12. (After audit period) Delete: `sudo userdel -r carol`\n13. Cleanup: `sudo groupdel marketing; sudo groupdel managers`",
+    "command_hint": "sudo useradd -m -s /bin/bash -c 'Carol Smith' carol && id carol",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Account record through entire lifecycle",
+        "security_significance": "Reflects creation, shell changes, and (eventually) deletion",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Password and lock state through lifecycle",
+        "security_significance": "Lock state critical at offboarding",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/group",
+        "purpose": "Group memberships through role changes",
+        "security_significance": "Tracks access grants as role evolves",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Offboarding step 1 is ALWAYS lock - do it immediately, audit later",
+      "Forced password change (chage -d 0) prevents temp password reuse",
+      "Lock before delete - preserves evidence and is reversible",
+      "Find ALL user files before deletion - they exist outside /home too"
+    ],
+    "common_mistakes": [
+      "Slow offboarding (delays = window of risk)",
+      "Deleting before auditing (loses evidence)",
+      "Forgetting -aG and wiping group memberships during role change",
+      "Not forcing initial password change (temp passwords get reused)"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-2: Account Management (full lifecycle)",
+      "ISO 27001 A.9.2: User access management",
+      "CIS Benchmark 5.4: User account hygiene"
+    ],
+    "verification_command": "grep -c bash /etc/passwd",
+    "expected_output": "Count of accounts with bash shell",
+    "hints": [
+      "Onboarding: create → password → force change → groups",
+      "Offboarding: lock FIRST → audit → disable shell → (later) delete",
+      "Lock is reversible and preserves evidence; delete is permanent"
+    ],
+    "next_steps": [
+      "Task 049: Password policy enforcement",
+      "Task 050: Sudo configuration",
+      "Task 080: User account auditing"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "short_review",
+    "prerequisites": ["iam_041", "iam_042", "iam_043", "iam_044"],
+    "wsl_compatible": true,
+    "wsl_notes": "Full lifecycle works in WSL. Practice the whole flow freely."
+  },
+  {
+    "task_id": "iam_049",
+    "concept_id": "password_policy",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 49,
+    "title": "Password Policy Enforcement",
+    "what": "Configure system-wide password policies: complexity requirements via PAM (pam_pwquality), aging defaults via /etc/login.defs, and account lockout after failed attempts.",
+    "why": "Per-user password settings don't scale. System-wide policy ensures every account meets the security bar. Weak password policy is exploited by brute force and credential stuffing constantly.",
+    "when": "Initial system hardening. Meeting compliance requirements (PCI-DSS, CIS). After password-related incidents. Security audits. Setting organizational standards.",
+    "core_principle": "Policy at Scale - Individual settings don't scale. Enforce security through system-wide policy.",
+    "career_relevance": {
+      "cloud_security": "Cloud password policies (AWS account password policy, Azure AD policy) - same enforcement concept.",
+      "security_engineer": "Password policy is a standard audit item and hardening task. Bread-and-butter work.",
+      "devsecops": "Baking password policy into golden images and configuration management."
+    },
+    "instruction": "Explore and configure password policy:\n1. View current aging defaults: `grep -E '^PASS_' /etc/login.defs`\n2. View PAM password config: `cat /etc/pam.d/common-password 2>/dev/null || cat /etc/pam.d/system-auth 2>/dev/null`\n3. Check if pwquality is installed: `ls /etc/security/pwquality.conf 2>/dev/null`\n4. View pwquality settings: `grep -vE '^#|^$' /etc/security/pwquality.conf 2>/dev/null | head -10`\n5. Understand the key settings:\n   - minlen (minimum length)\n   - dcredit, ucredit, lcredit, ocredit (digit/upper/lower/other requirements)\n   - retry (attempts before failure)\n6. Check faillock config (lockout): `grep -vE '^#|^$' /etc/security/faillock.conf 2>/dev/null | head -10`\n7. NOTE: To actually change policy, you'd edit these files - read them carefully first",
+    "command_hint": "grep -E '^PASS_' /etc/login.defs",
+    "filesystem_paths": [
+      {
+        "path": "/etc/login.defs",
+        "purpose": "System-wide password aging and UID/GID defaults",
+        "security_significance": "PASS_MAX_DAYS, PASS_MIN_DAYS, PASS_WARN_AGE - the aging baseline",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/security/pwquality.conf",
+        "purpose": "Password complexity requirements",
+        "security_significance": "Enforces minimum length, character classes - blocks weak passwords",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/common-password",
+        "purpose": "PAM password stack (Debian/Ubuntu)",
+        "security_significance": "Where pwquality is invoked - the enforcement point",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/security/faillock.conf",
+        "purpose": "Account lockout after failed login attempts",
+        "security_significance": "Defends against brute force - locks account after N failures",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "minlen below 14 is below modern recommendations (CIS suggests 14+)",
+      "No lockout policy = unlimited brute force attempts",
+      "Complexity rules without length requirements = still weak (length matters most)",
+      "PAM misconfiguration can lock everyone out - test carefully"
+    ],
+    "common_mistakes": [
+      "Editing PAM files without a backup or a root session open (lockout risk)",
+      "Overemphasizing complexity over length (NIST now favors length)",
+      "Setting lockout too aggressive (denial of service on yourself)",
+      "Forgetting that login.defs only affects NEW users for some settings"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.4.1: Password creation requirements",
+      "CIS Benchmark 5.3.2: Lockout for failed password attempts",
+      "NIST 800-63B: Favors length and screening over forced complexity",
+      "PCI-DSS 8.3: Strong authentication requirements"
+    ],
+    "verification_command": "grep -E '^PASS_MAX_DAYS|^PASS_MIN_DAYS' /etc/login.defs",
+    "expected_output": "PASS_MAX_DAYS and PASS_MIN_DAYS current values",
+    "hints": [
+      "login.defs = aging defaults; pwquality.conf = complexity; faillock = lockout",
+      "ALWAYS keep a root shell open when editing PAM - test in another session",
+      "Modern guidance (NIST 800-63B): length > complexity, screen against breached passwords"
+    ],
+    "next_steps": [
+      "Task 050: Sudo configuration",
+      "Task 053: PAM deep dive",
+      "Task 145: CIS benchmark hardening"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_042"],
+    "wsl_compatible": true,
+    "wsl_notes": "Policy files exist in WSL but pwquality may need installation (sudo apt install libpam-pwquality). Reading the configs works fine; be cautious editing PAM in WSL."
+  },
+  {
+    "task_id": "iam_050",
+    "concept_id": "sudo_configuration",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 50,
+    "title": "Sudo Configuration - Controlled Privilege Escalation",
+    "what": "Understand and configure `sudo` via /etc/sudoers and /etc/sudoers.d/. Grant specific privileges, use `visudo` safely, and apply least-privilege to administrative access.",
+    "why": "Sudo is how Linux does controlled privilege escalation. Done right, it's least-privilege admin access with full audit trails. Done wrong (NOPASSWD ALL everywhere), it's a privilege escalation playground for attackers.",
+    "when": "Granting admin access. Setting up service accounts that need specific elevated commands. Hardening (removing excessive sudo). Auditing who can do what. Incident response (who could have done this?).",
+    "core_principle": "Least Privilege Escalation - Grant the minimum elevated access needed, for the specific commands needed, with full logging.",
+    "career_relevance": {
+      "cloud_security": "Sudo is the Linux equivalent of IAM privilege escalation / assume-role. Same least-privilege thinking.",
+      "security_engineer": "Sudoers audits are standard. Overly broad sudo is a top finding. This is core security work.",
+      "devsecops": "Pipeline service accounts often need narrow sudo grants. Configuring these precisely is key."
+    },
+    "instruction": "Explore sudo configuration (READ carefully, edit with visudo only):\n1. Check your sudo privileges: `sudo -l`\n2. View main sudoers (via cat for reading): `sudo cat /etc/sudoers | grep -vE '^#|^$'`\n3. View the sudoers.d directory: `sudo ls -la /etc/sudoers.d/`\n4. Understand the syntax: `who where=(as_whom) what`\n   - Example: `alice ALL=(ALL) ALL` = alice can run anything as anyone\n   - Example: `bob ALL=(root) /usr/bin/systemctl` = bob can only run systemctl as root\n5. See sudo log entries: `sudo grep sudo /var/log/auth.log 2>/dev/null | tail -5`\n6. The SAFE way to edit (don't save changes now): `sudo visudo` then immediately `:q` to quit\n7. Create a drop-in file safely: `echo '# Example: webops ALL=(root) /usr/bin/systemctl restart nginx' | sudo tee /etc/sudoers.d/example-readonly`\n8. Validate syntax: `sudo visudo -c`\n9. Cleanup: `sudo rm /etc/sudoers.d/example-readonly`",
+    "command_hint": "sudo -l",
+    "filesystem_paths": [
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Main sudo configuration file",
+        "security_significance": "Defines ALL privilege escalation. NEVER edit directly - use visudo.",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers.d/",
+        "purpose": "Drop-in directory for modular sudo rules",
+        "security_significance": "Each file here grants privileges - audit every file",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Logs every sudo command executed",
+        "security_significance": "The audit trail - who ran what as whom, and when",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "NOPASSWD: ALL = effectively passwordless root (avoid except for specific automation)",
+      "ALWAYS use visudo - it validates syntax and prevents lockout from typos",
+      "Specifying exact commands (not ALL) is least-privilege done right",
+      "sudo logs every command - it's an audit goldmine AND attackers know to clear it",
+      "Wildcards in sudo command paths can be abused (e.g., /bin/* is too broad)"
+    ],
+    "common_mistakes": [
+      "Editing /etc/sudoers directly with a normal editor (a typo locks out all sudo)",
+      "Granting ALL=(ALL) ALL when a single command would suffice",
+      "Using NOPASSWD broadly for convenience",
+      "Command wildcards that allow argument injection",
+      "Not auditing /etc/sudoers.d/ - rules hide there"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.2: Configure sudo",
+      "CIS Benchmark 5.2.3: Ensure sudo log file exists",
+      "NIST 800-53 AC-6(2): Non-privileged access for nonsecurity functions",
+      "MITRE ATT&CK T1548.003: Sudo and Sudo Caching"
+    ],
+    "verification_command": "sudo -l 2>/dev/null | tail -5",
+    "expected_output": "List of commands you're permitted to run via sudo",
+    "hints": [
+      "visudo is the ONLY safe way to edit - it checks syntax before saving",
+      "Syntax: user host=(runas) command(s)",
+      "sudo -l shows YOUR privileges; visudo -c validates the whole config",
+      "Prefer /etc/sudoers.d/ drop-in files over editing the main file"
+    ],
+    "next_steps": [
+      "Task 051: Sudo advanced - aliases, runas, NOPASSWD scoping",
+      "Task 052: Medium review - access control",
+      "Task 155: Privilege escalation prevention"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 13,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_045", "iam_047"],
+    "wsl_compatible": true,
+    "wsl_notes": "Sudo works fully in WSL. visudo, sudoers.d, and sudo -l all function normally. Your WSL user typically has sudo access by default."
+  }
+]

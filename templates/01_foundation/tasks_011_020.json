@@ -1,0 +1,742 @@
+[
+  {
+    "task_id": "foundation_011",
+    "concept_id": "process_management",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 11,
+    "title": "Filter and Search Processes",
+    "what": "Combine `ps` with `grep` and `pgrep` to find specific processes. Practice piping commands together. Find processes by name, user, or characteristic.",
+    "why": "On real systems, you don't read 300 processes - you search for what matters. Knowing how to filter is the difference between drowning in data and finding the threat. This builds the foundation for log analysis (same techniques apply).",
+    "when": "Investigating specific services. Finding malware (search by suspicious name). Checking if your application is running. Identifying processes consuming resources. During incident response - 'is process X running?'",
+    "core_principle": "Targeted Inquiry - Don't search everything; query for what you need. Efficient investigation = effective defense.",
+    "career_relevance": {
+      "cloud_security": "Cloud security tools query for specific processes/agents. Same filtering mindset applies to cloud asset queries.",
+      "security_engineer": "Threat hunting queries: 'find all processes matching pattern X'. Daily reality of security operations.",
+      "devsecops": "Health checks, monitoring scripts - all use process filtering. Pipeline scripts check for specific processes."
+    },
+    "instruction": "Practice filtering:\n1. Find SSH processes: `ps aux | grep ssh`\n2. Find by exact name: `pgrep -a bash`\n3. Filter by user: `ps -u $USER`\n4. Show only commands: `ps -e -o comm | sort -u | head -20`\n5. Find your shell's parent: `ps -ef | grep $$`\n6. Count processes by user: `ps -e -o user | sort | uniq -c | sort -rn`",
+    "command_hint": "ps aux | grep -v grep | grep ssh",
+    "filesystem_paths": [
+      {
+        "path": "/proc/",
+        "purpose": "Process information source",
+        "security_significance": "ps reads from /proc - direct access reveals more than ps shows",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Filtering reveals patterns - many processes of same name = potential issue",
+      "Processes running as unexpected users are red flags",
+      "Empty results when expecting something = service down or hidden",
+      "Use multiple filters to avoid missing rootkit-hidden processes"
+    ],
+    "common_mistakes": [
+      "`grep` finds itself in process list (use `grep -v grep` or pgrep)",
+      "Forgetting `ps aux` vs `ps -ef` produce different formats",
+      "Not piping correctly (| not >>)",
+      "Missing `-w` flag in grep for whole-word matching"
+    ],
+    "industry_standards": [
+      "OWASP Logging - process monitoring is part of detection",
+      "NIST 800-92: Computer Security Log Management"
+    ],
+    "verification_command": "ps aux | grep -c bash",
+    "expected_output": "Number of bash processes running",
+    "hints": [
+      "Pipe `|` sends one command's output to another",
+      "`grep -v` inverts match (excludes lines)",
+      "`pgrep` is purpose-built for process searching - cleaner than ps | grep"
+    ],
+    "next_steps": [
+      "Task 012: Kill processes safely",
+      "Task 026: Hunt for suspicious processes",
+      "Task 060: Build security monitoring scripts"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 5,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["foundation_010"],
+    "wsl_compatible": true,
+    "wsl_notes": "All process filtering works identically in WSL."
+  },
+  {
+    "task_id": "foundation_012",
+    "concept_id": "process_management",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 12,
+    "title": "Manage Processes - Signals and Termination",
+    "what": "Use `kill` and `killall` to send signals to processes. Understand different signals (TERM vs KILL). Practice safely terminating processes you own.",
+    "why": "Sometimes you must stop processes - malicious ones, stuck ones, attackers' tools. Knowing how to terminate processes (and which signal to use) is essential. Wrong signal = no effect; right signal = clean shutdown or forced termination.",
+    "when": "Killing malware processes during incident response. Stopping runaway scripts. Cleanly restarting hung services. Terminating user sessions. Forcing process termination when normal stop fails.",
+    "core_principle": "Controlled Termination - Use the right tool for the job. Graceful first, forceful only if needed.",
+    "career_relevance": {
+      "cloud_security": "Cloud instances sometimes need force-termination of compromised processes. Auto-scaling triggers process management.",
+      "security_engineer": "Incident response: kill malicious processes (then preserve evidence). Daily security operations.",
+      "devsecops": "Pipeline cleanup, container management, deployment scripts all involve process termination."
+    },
+    "instruction": "Practice process control (use a test process you own):\n1. Start a test process: `sleep 300 &` (note the PID printed)\n2. List your processes: `ps -u $USER | grep sleep`\n3. Send TERM signal (graceful): `kill [PID]`\n4. Verify it's gone: `ps -u $USER | grep sleep`\n5. Start another, then force kill: `sleep 300 &` then `kill -9 [PID]`\n6. CAUTION: Never kill -9 system processes",
+    "command_hint": "sleep 300 & && ps -u $USER | grep sleep",
+    "filesystem_paths": [
+      {
+        "path": "/proc/[PID]/",
+        "purpose": "Process info - disappears when process killed",
+        "security_significance": "Disappearance confirms termination",
+        "is_critical": false
+      }
+    ],
+    "security_implications": [
+      "kill -9 (SIGKILL) cannot be caught - emergency use only, loses data",
+      "Killing security tools is attacker behavior - protect them",
+      "Some processes (PID 1, kernel threads) shouldn't be killed",
+      "After killing suspicious process, preserve memory dump for forensics"
+    ],
+    "common_mistakes": [
+      "Using kill -9 as default (should be last resort)",
+      "Killing wrong PID (always verify first!)",
+      "Forgetting `&` to background process for testing",
+      "Trying to kill processes you don't own without sudo"
+    ],
+    "industry_standards": [
+      "MITRE ATT&CK T1489: Service Stop - attackers use kill too",
+      "Incident Response: Preserve before destroy - dump memory before killing"
+    ],
+    "verification_command": "ps -u $USER | grep -c sleep",
+    "expected_output": "0 (after killing the sleep process)",
+    "hints": [
+      "Signal 15 (TERM) = graceful, 9 (KILL) = forceful, 1 (HUP) = reload config",
+      "`killall name` kills all processes by name (be careful!)",
+      "Always `ps` to verify before and after killing"
+    ],
+    "next_steps": [
+      "Task 013: Background and foreground processes",
+      "Task 060: Incident response - terminating threats",
+      "Task 080: Process forensics before termination"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 5,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["foundation_011"],
+    "wsl_compatible": true,
+    "wsl_notes": "Process signals work fully in WSL2. Test on your own processes only."
+  },
+  {
+    "task_id": "foundation_013",
+    "concept_id": "package_management",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 13,
+    "title": "Package Management Basics",
+    "what": "Understand how software is installed on Linux. Use your distribution's package manager (apt for Debian/Ubuntu, yum/dnf for RHEL/CentOS). List installed packages and check versions.",
+    "why": "Vulnerable software is the #1 source of compromises. Knowing what's installed and at what version determines your attack surface. Package management is how you patch (defend) and how you audit (assess). Critical security skill.",
+    "when": "Vulnerability assessment - what versions are installed? Security patching - updating vulnerable software. After incident - what software was on the box? Compliance audits - is required software present? Hardening - removing unnecessary packages.",
+    "core_principle": "Software Inventory - You cannot patch what you don't know is installed. Inventory precedes vulnerability management.",
+    "career_relevance": {
+      "cloud_security": "AMI hardening, container base images - same package management concepts. Cloud workloads need patching.",
+      "security_engineer": "CVE assessment requires version checking. Patch management is core responsibility.",
+      "devsecops": "Dockerfile RUN commands install packages. Pipeline must scan for vulnerable packages. Daily reality."
+    },
+    "instruction": "Explore packages (commands vary by distro):\n\n**Debian/Ubuntu (apt):**\n1. List installed: `dpkg -l | head -20`\n2. Count packages: `dpkg -l | wc -l`\n3. Check specific: `dpkg -l | grep openssh`\n4. Show details: `dpkg -s openssh-server`\n\n**RHEL/CentOS (yum/dnf):**\n1. List installed: `rpm -qa | head -20`\n2. Count: `rpm -qa | wc -l`\n3. Check specific: `rpm -qa | grep openssh`\n4. Show details: `rpm -qi openssh-server`",
+    "command_hint": "dpkg -l 2>/dev/null | head -20 || rpm -qa | head -20",
+    "filesystem_paths": [
+      {
+        "path": "/var/lib/dpkg/",
+        "purpose": "Debian package database",
+        "security_significance": "Corruption here = unable to manage packages. Backup essential.",
+        "is_critical": true
+      },
+      {
+        "path": "/var/lib/rpm/",
+        "purpose": "RPM package database",
+        "security_significance": "Critical for security tools to verify installed packages",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/apt/sources.list",
+        "purpose": "Debian/Ubuntu package source URLs",
+        "security_significance": "Compromised sources = malicious packages installed. Verify HTTPS and signatures.",
+        "is_critical": true
+      },
+      {
+        "path": "/usr/bin/",
+        "purpose": "Most installed binaries live here",
+        "security_significance": "Tampered binaries indicate compromise. Verify with package manager.",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Unsupported packages = unpatched vulnerabilities",
+      "Excess packages = larger attack surface (minimize installations)",
+      "Outdated packages may have known CVEs - regular scanning essential",
+      "Package signatures verify authenticity - never disable signature checking"
+    ],
+    "common_mistakes": [
+      "Installing from random sources instead of official repos",
+      "Not updating package lists before installing (apt update)",
+      "Confusing distro families (apt won't work on RHEL)",
+      "Installing software outside package manager (loses tracking)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 1.2: Configure Software Updates",
+      "NIST 800-40: Patch Management Planning Guide",
+      "PCI-DSS Requirement 6.2: Install applicable vendor-supplied security patches"
+    ],
+    "verification_command": "dpkg -l 2>/dev/null | wc -l || rpm -qa | wc -l",
+    "expected_output": "Total number of installed packages (typically 500-2000+)",
+    "hints": [
+      "Check distro: `cat /etc/os-release` first",
+      "Use `which [command]` then `dpkg -S` or `rpm -qf` to find which package owns it",
+      "`apt list --installed` and `dnf list installed` are modern alternatives"
+    ],
+    "next_steps": [
+      "Task 014: Search for and install packages",
+      "Task 022: Check for security updates",
+      "Task 050: Vulnerability scanning packages"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 5,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_009"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL Ubuntu uses apt. Other WSL distros use their native package managers. Commands work identically to native Linux."
+  },
+  {
+    "task_id": "foundation_014",
+    "concept_id": "package_management",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 14,
+    "title": "Search, Install, and Remove Packages",
+    "what": "Practice searching for, installing, and removing packages. Understand the consequences of each action. Install a security tool you'll use later.",
+    "why": "You can't defend a system you can't install tools on. Adding necessary tools (like security utilities) and removing unnecessary ones (attack surface reduction) are daily activities. Wrong choices add vulnerabilities.",
+    "when": "Setting up security tools. Removing unused software (hardening). Installing required dependencies. Cleaning up after compromise. Adding monitoring agents. Patching vulnerable packages.",
+    "core_principle": "Attack Surface Minimization - Install only what's needed; remove what isn't.",
+    "career_relevance": {
+      "cloud_security": "Building hardened AMIs/containers = careful package selection. Same skill, different scale.",
+      "security_engineer": "Installing security tools (auditd, fail2ban, lynis) - daily work. Removing unauthorized packages.",
+      "devsecops": "Dockerfile optimization = minimizing packages. Pipeline includes vulnerability scanning of packages."
+    },
+    "instruction": "Practice package management (we'll install 'tree' - a useful security tool):\n\n**Debian/Ubuntu:**\n1. Update package list: `sudo apt update`\n2. Search: `apt search tree | head -5`\n3. Show info: `apt show tree`\n4. Install: `sudo apt install tree -y`\n5. Use it: `tree -L 1 /etc | head -20`\n\n**RHEL/CentOS:**\n1. Search: `dnf search tree`\n2. Show info: `dnf info tree`\n3. Install: `sudo dnf install tree -y`\n4. Use it: `tree -L 1 /etc | head -20`",
+    "command_hint": "sudo apt update && sudo apt install -y tree",
+    "filesystem_paths": [
+      {
+        "path": "/var/cache/apt/",
+        "purpose": "Downloaded package cache (Debian/Ubuntu)",
+        "security_significance": "Cleared regularly. Can verify package integrity here.",
+        "is_critical": false
+      },
+      {
+        "path": "/etc/apt/",
+        "purpose": "APT configuration including sources",
+        "security_significance": "Sources determine where packages come from - security critical",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/apt/",
+        "purpose": "Package management history",
+        "security_significance": "Forensic record of what was installed/removed and when",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Always update package lists before installing (apt update first)",
+      "Verify package signatures - they prove authenticity",
+      "Removing packages can break dependencies - check carefully",
+      "Some packages auto-start services after install - audit immediately"
+    ],
+    "common_mistakes": [
+      "Installing without `apt update` first (gets stale versions)",
+      "Using `-y` flag without reading what will be installed",
+      "Installing 'recommended' packages bloats system",
+      "Not removing packages with `--purge` (leaves config files)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 1.2.5: Ensure GPG keys are configured",
+      "NIST 800-167: Guide to Application Whitelisting",
+      "DISA STIG: Approved package repositories only"
+    ],
+    "verification_command": "which tree && tree --version",
+    "expected_output": "Tree command found and version displayed",
+    "hints": [
+      "Always run `apt update` (or `dnf check-update`) before installing",
+      "Use `-y` only when you're SURE about installation",
+      "After install, check what files: `dpkg -L tree` or `rpm -ql tree`"
+    ],
+    "next_steps": [
+      "Task 015: Find and search files with find/locate",
+      "Task 022: Apply security updates",
+      "Task 080: Install security monitoring tools"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 7,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["foundation_013"],
+    "wsl_compatible": true,
+    "wsl_notes": "Package management works fully in WSL. Make sure you've run `sudo apt update` after initial WSL install."
+  },
+  {
+    "task_id": "foundation_015",
+    "concept_id": "file_searching",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 15,
+    "title": "Find Files - Your Investigation Tool",
+    "what": "Master the `find` command. Search by name, size, modification time, owner, permissions. This is your primary tool for security investigations.",
+    "why": "When you don't know where something is, `find` finds it. During security incidents, you search for recently-modified files, suspicious permissions, unexpected owners. `find` is the most powerful search tool in Linux. Master it now.",
+    "when": "Investigating compromise (find recently modified files). Auditing permissions (find world-writable files). Hunting malware (find suspicious files). Cleaning up (find old files). Compliance checks (find unauthorized files).",
+    "core_principle": "Active Investigation - Don't wait for tools to alert you. Actively search for indicators of compromise.",
+    "career_relevance": {
+      "cloud_security": "Cloud storage scanning, S3 audit - same search patterns. Find sensitive files across cloud.",
+      "security_engineer": "Threat hunting uses find extensively. 'Find all files modified in last 24 hours' is core IR query.",
+      "devsecops": "Pipeline scripts search for vulnerabilities, secrets, sensitive files. Same find-based approach."
+    },
+    "instruction": "Practice find for security:\n1. Files modified recently: `find /etc -mmin -60 2>/dev/null` (modified in last hour)\n2. Find by name: `find / -name '*.conf' 2>/dev/null | head -10`\n3. World-writable files (CRITICAL!): `find / -perm -002 -type f 2>/dev/null | head -5`\n4. Files owned by user: `find /home -user $USER 2>/dev/null | head -10`\n5. SUID files (privilege escalation candidates): `find / -perm -4000 -type f 2>/dev/null | head -10`\n6. Large files: `find / -size +100M 2>/dev/null | head -5`",
+    "command_hint": "find /etc -name '*.conf' -mtime -7 2>/dev/null | head -10",
+    "filesystem_paths": [
+      {
+        "path": "/",
+        "purpose": "Starting point for system-wide search",
+        "security_significance": "Searching from / catches everything but slow - filter carefully",
+        "is_critical": false
+      },
+      {
+        "path": "/tmp",
+        "purpose": "Common search target - malware staging area",
+        "security_significance": "Always check /tmp for suspicious files during incidents",
+        "is_critical": true
+      },
+      {
+        "path": "/var/tmp",
+        "purpose": "Persistent temp directory (not cleared at reboot)",
+        "security_significance": "Attackers prefer this over /tmp for persistence",
+        "is_critical": true
+      },
+      {
+        "path": "/dev/shm",
+        "purpose": "Shared memory filesystem",
+        "security_significance": "Often abused by malware - check during investigations",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "World-writable files (perm -002) are immediate security risks",
+      "SUID binaries can lead to privilege escalation - audit regularly",
+      "Recently modified system files indicate possible compromise",
+      "Unexpected files in /tmp, /var/tmp, /dev/shm = malware indicators"
+    ],
+    "common_mistakes": [
+      "Searching / without `2>/dev/null` to suppress permission errors",
+      "Forgetting -type filter (f for file, d for directory)",
+      "Not using -mtime correctly (-7 means within 7 days)",
+      "Missing find's options for size (+/- and units c/k/M/G)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 6.1.10: Ensure no world-writable files exist",
+      "CIS Benchmark 6.1.13: Audit SUID executables",
+      "MITRE ATT&CK T1083: File and Directory Discovery"
+    ],
+    "verification_command": "find /etc -name '*.conf' 2>/dev/null | head -5",
+    "expected_output": "List of 5 configuration files in /etc",
+    "hints": [
+      "Time options: -mtime (days), -mmin (minutes), - for newer, + for older",
+      "Size: +100M (over 100MB), -1k (under 1KB)",
+      "Always pipe to `head` when learning - find can return thousands of results"
+    ],
+    "next_steps": [
+      "Task 016: grep - search inside files",
+      "Task 045: Security auditing with find",
+      "Task 075: Malware hunting techniques"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 7,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_005"],
+    "wsl_compatible": true,
+    "wsl_notes": "find works fully in WSL. Searching /mnt/c/ (Windows files) will be slow due to filesystem differences."
+  },
+  {
+    "task_id": "foundation_016",
+    "concept_id": "text_search",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 16,
+    "title": "grep - Search Inside Files",
+    "what": "Master `grep` to search for text inside files. Find configuration settings, error messages, suspicious entries. Use regular expressions for powerful pattern matching.",
+    "why": "Security analysis is text analysis. Log files, config files, code repositories - all text. grep finds patterns in text fast. Without grep, you're flying blind through millions of lines of logs and configs.",
+    "when": "Analyzing logs for security events. Finding configuration settings across many files. Searching for IOCs (indicators of compromise) in files. Code review for security issues. Finding all places a value is referenced.",
+    "core_principle": "Pattern Recognition - Security is about recognizing patterns. grep finds patterns at scale.",
+    "career_relevance": {
+      "cloud_security": "CloudWatch Logs Insights, Azure Log Analytics - all pattern matching. grep mindset = log analysis mindset.",
+      "security_engineer": "Daily log analysis IS grep. SIEM queries are essentially grep. This is fundamental to security operations.",
+      "devsecops": "Searching codebases for secrets, vulnerabilities. CI/CD security checks are grep-based. Daily reality."
+    },
+    "instruction": "Practice grep for security:\n1. Find failed logins: `grep -i 'failed\\|failure' /var/log/auth.log 2>/dev/null | head -5`\n2. Show with line numbers: `grep -n 'Port' /etc/ssh/sshd_config`\n3. Case-insensitive: `grep -i 'error' /var/log/syslog 2>/dev/null | head -5`\n4. Count matches: `grep -c 'sshd' /var/log/auth.log 2>/dev/null`\n5. Show context: `grep -B 2 -A 2 'sudo' /var/log/auth.log 2>/dev/null | head -20`\n6. Multiple files: `grep -r 'password' /etc/ 2>/dev/null | head -5`",
+    "command_hint": "grep -i 'error' /var/log/syslog 2>/dev/null | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Authentication logs (Debian/Ubuntu)",
+        "security_significance": "Failed logins, sudo usage, SSH attempts - CRITICAL security data",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/secure",
+        "purpose": "Authentication logs (RHEL/CentOS)",
+        "security_significance": "Same as auth.log on RedHat-based systems",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/syslog",
+        "purpose": "General system messages",
+        "security_significance": "Many security events appear here - regular grep target",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/messages",
+        "purpose": "System messages (RHEL/CentOS)",
+        "security_significance": "Equivalent to syslog on RedHat-based systems",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Searching for 'password' in configs can find hardcoded credentials",
+      "Failed login patterns indicate brute force attempts",
+      "Error patterns reveal service problems and potential compromises",
+      "grep before modifying configs - understand current state first"
+    ],
+    "common_mistakes": [
+      "Forgetting `-i` for case-insensitive (many logs mix case)",
+      "Not escaping special characters (use single quotes)",
+      "Missing context with -A/-B (need surrounding lines often)",
+      "Using grep on binary files (use `strings binary | grep` instead)"
+    ],
+    "industry_standards": [
+      "NIST 800-92: Log management requires effective searching",
+      "PCI-DSS Requirement 10: Log review (grep-based daily)",
+      "MITRE ATT&CK Detection: Many detections are grep patterns"
+    ],
+    "verification_command": "grep -c '^' /etc/ssh/sshd_config",
+    "expected_output": "Number of lines in sshd_config",
+    "hints": [
+      "Useful flags: -i (ignore case), -n (line numbers), -c (count), -v (invert)",
+      "Use single quotes around patterns to avoid shell interpretation",
+      "Combine with find: `find /etc -name '*.conf' -exec grep -l 'PasswordAuthentication' {} \\;`"
+    ],
+    "next_steps": [
+      "Task 017: Combine find and grep for investigations",
+      "Task 030: Log analysis fundamentals",
+      "Task 070: Advanced regex for security analysis"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 7,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_015"],
+    "wsl_compatible": true,
+    "wsl_notes": "grep works fully. Some log files may not exist in WSL (like /var/log/auth.log) unless configured - use available logs."
+  },
+  {
+    "task_id": "foundation_017",
+    "concept_id": "text_search",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 17,
+    "title": "Combine find and grep - Real Investigations",
+    "what": "Combine `find` and `grep` to perform real security investigations. Search for patterns within specific file types. This is how professional investigations work.",
+    "why": "Real investigations require both: 'Find files matching X' AND 'containing pattern Y'. The combination is exponentially more powerful than either alone. This is the foundation of all forensic and audit work.",
+    "when": "Searching code for vulnerabilities. Auditing configurations across many files. Finding secrets in code. Investigating compromised systems. Compliance scanning. Incident response.",
+    "core_principle": "Composability - Linux tools compose. Combine simple tools to solve complex problems.",
+    "career_relevance": {
+      "cloud_security": "Searching CloudTrail logs, S3 contents for sensitive data - same find+grep mindset, cloud-scale.",
+      "security_engineer": "Investigation script: find these files, grep for these patterns. Daily activity.",
+      "devsecops": "Secret scanning, vulnerability detection in code - find+grep is the foundation of tools like git-secrets."
+    },
+    "instruction": "Real-world combinations:\n1. Find configs containing 'password': `find /etc -type f -name '*.conf' -exec grep -l 'password' {} \\; 2>/dev/null`\n2. Find recent shell scripts that use curl: `find / -name '*.sh' -mtime -7 -exec grep -l 'curl' {} \\; 2>/dev/null | head -5`\n3. Find files with TODO/FIXME (technical debt): `find ~ -type f \\( -name '*.txt' -o -name '*.md' \\) -exec grep -Hn 'TODO\\|FIXME' {} \\; 2>/dev/null | head -10`\n4. Find world-writable scripts: `find / -type f -name '*.sh' -perm -002 2>/dev/null | head -5`\n5. Search for AWS access keys pattern: `find ~ -type f -exec grep -l 'AKIA[0-9A-Z]\\{16\\}' {} \\; 2>/dev/null`",
+    "command_hint": "find /etc -type f -name '*.conf' -exec grep -l 'Port' {} \\; 2>/dev/null | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/etc/",
+        "purpose": "Common search target for config audits",
+        "security_significance": "Combining find+grep here catches config errors and security issues",
+        "is_critical": true
+      },
+      {
+        "path": "/home/",
+        "purpose": "User data - check for leaked credentials",
+        "security_significance": "Users may accidentally store credentials in their files",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Find+grep can discover hardcoded credentials across entire systems",
+      "Recently modified files with suspicious content = compromise indicator",
+      "World-writable executables found this way = immediate threat",
+      "Combine with timestamps for incident timeline reconstruction"
+    ],
+    "common_mistakes": [
+      "Forgetting `\\;` at end of -exec (causes errors)",
+      "Not using `-l` with grep when you only want filenames",
+      "Running across / without filters (extremely slow)",
+      "Missing `2>/dev/null` cluttering output with errors"
+    ],
+    "industry_standards": [
+      "OWASP Source Code Review: Pattern matching in code",
+      "PCI-DSS 6.5: Address common coding vulnerabilities (find them with grep)",
+      "CWE-798: Use of Hardcoded Credentials (find with these patterns)"
+    ],
+    "verification_command": "find /etc -type f -name '*.conf' 2>/dev/null | head -5",
+    "expected_output": "List of 5 .conf files in /etc",
+    "hints": [
+      "`-exec ... \\;` runs command for each result",
+      "`-exec ... +` is faster (batches multiple files)",
+      "Test grep pattern alone first, then combine with find"
+    ],
+    "next_steps": [
+      "Task 018: Text processing with sed and awk",
+      "Task 050: Build security audit scripts",
+      "Task 095: Forensic investigation techniques"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 8,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_016"],
+    "wsl_compatible": true,
+    "wsl_notes": "All find+grep combinations work fully in WSL."
+  },
+  {
+    "task_id": "foundation_018",
+    "concept_id": "filesystem_navigation",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 18,
+    "title": "Review: Filesystem Navigation Mastery",
+    "what": "Review filesystem navigation skills by completing a mini-investigation: navigate to /var/log, identify the largest log file, view its first/last lines, and trace what application created it.",
+    "why": "Reviewing builds muscle memory. This consolidates everything you've learned about navigation, listing, and basic investigation. It's also realistic: you'll do exactly this on day one of a security job.",
+    "when": "Every job interview where they say 'walk me through investigating X'. Every real security investigation. Every system audit. This basic flow is universal.",
+    "core_principle": "Methodical Investigation - Always follow a systematic approach: navigate, observe, analyze, document.",
+    "career_relevance": {
+      "cloud_security": "Same investigative flow in cloud: navigate to logs, identify anomalies, trace source. Skills transfer directly.",
+      "security_engineer": "This IS your daily work. The pattern repeats endlessly in different contexts.",
+      "devsecops": "Pipeline log investigation, container log analysis - same methodology, automated."
+    },
+    "instruction": "Complete this investigation flow:\n1. Navigate to logs: `cd /var/log`\n2. Verify location: `pwd`\n3. List with sizes: `ls -lah | sort -k 5 -h | tail -10`\n4. Identify largest log file (replace [logfile] below with actual name)\n5. View first lines: `head -20 [logfile]` (use sudo if needed)\n6. View last lines: `tail -20 [logfile]`\n7. Count lines: `wc -l [logfile]`\n8. Find which service created it (clue: filename or first lines)\n\nThis mimics real incident investigation flow.",
+    "command_hint": "cd /var/log && ls -lah | sort -k 5 -h | tail -5",
+    "filesystem_paths": [
+      {
+        "path": "/var/log",
+        "purpose": "Central location for system and application logs",
+        "security_significance": "Forensic gold mine - every investigation visits here",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/syslog",
+        "purpose": "Main system log",
+        "security_significance": "Many security events logged here",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Authentication events",
+        "security_significance": "First place to check for unauthorized access",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Large log files might indicate flooding attacks or excessive errors",
+      "Suddenly stopped logs = log tampering by attacker",
+      "Logs with permissions issues = can't be read by security tools",
+      "Missing logs = either disabled or rotated (check archives)"
+    ],
+    "common_mistakes": [
+      "Not using sudo when logs require it",
+      "Reading entire log instead of head/tail (use less for paging)",
+      "Missing rotated logs (*.gz, *.1) in investigations",
+      "Not documenting findings as you investigate"
+    ],
+    "industry_standards": [
+      "NIST 800-92: Log Management - methodical investigation",
+      "PCI-DSS Requirement 10.6: Daily log review",
+      "SANS Incident Response: Investigation methodology"
+    ],
+    "verification_command": "cd /var/log && pwd && ls | wc -l",
+    "expected_output": "/var/log directory and number of log files",
+    "hints": [
+      "Use `sudo` if you get permission denied on logs",
+      "`zcat` views compressed logs (.gz files)",
+      "`less` is better than `cat` for large logs - allows scrolling"
+    ],
+    "next_steps": [
+      "Task 019: Read and analyze log files",
+      "Task 030: systemd and journalctl",
+      "Task 100: Build incident response playbook"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 8,
+    "exposure_type": "short_review",
+    "prerequisites": ["foundation_002", "foundation_003", "foundation_005"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL log files may be limited compared to a real Linux server. Some services don't run by default. Still, the methodology applies."
+  },
+  {
+    "task_id": "foundation_019",
+    "concept_id": "log_analysis",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 19,
+    "title": "Read and Analyze Log Files",
+    "what": "Master reading log files with `tail -f` (follow), `less`, and `journalctl` (systemd logs). Understand log timestamps, severity levels, and message structure.",
+    "why": "Logs tell the story of your system. Reading them well = understanding what happened. Security depends on log analysis. Every breach has signs in logs - if you know how to read them. This is non-negotiable security skill.",
+    "when": "Real-time monitoring (tail -f). Investigating incidents (less, grep on logs). After issues (review historical logs). Compliance reporting. Daily security operations. EVERY DAY in security roles.",
+    "core_principle": "Continuous Awareness - Logs are the system's testimony. Constant reading = constant awareness of state.",
+    "career_relevance": {
+      "cloud_security": "CloudWatch, Azure Monitor, GCP Logging - all show logs you must read. Same skills, different interface.",
+      "security_engineer": "SIEM is just logs at scale. Reading logs IS your job. Master this fundamentally.",
+      "devsecops": "Pipeline logs, application logs, container logs - all need analysis. Same techniques."
+    },
+    "instruction": "Practice log reading:\n1. View recent syslog: `tail -50 /var/log/syslog 2>/dev/null | head -20` (or use sudo)\n2. Follow real-time (Ctrl+C to stop): `tail -f /var/log/syslog 2>/dev/null` (try for 10 seconds)\n3. Use less for navigation: `less /var/log/syslog 2>/dev/null` (q to quit, / to search, G to end)\n4. journalctl (modern, systemd): `journalctl -n 20 --no-pager 2>/dev/null`\n5. Filter by service: `journalctl -u ssh --no-pager 2>/dev/null | tail -10`\n6. Filter by time: `journalctl --since '1 hour ago' --no-pager 2>/dev/null | head -10`",
+    "command_hint": "tail -20 /var/log/syslog 2>/dev/null || journalctl -n 20 --no-pager",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/syslog",
+        "purpose": "Main system log (text format)",
+        "security_significance": "Primary security event source",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/journal/",
+        "purpose": "systemd binary journal logs",
+        "security_significance": "Modern logging - tamper-resistant when configured properly",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/wtmp",
+        "purpose": "Binary log of all logins",
+        "security_significance": "Use `last` command to read - tracks all user activity",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/btmp",
+        "purpose": "Binary log of FAILED logins",
+        "security_significance": "Use `lastb` to read - shows brute force attempts",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Logs can be tampered - integrity monitoring (AIDE) detects this",
+      "Excessive logs may hide important events in noise",
+      "Some logs need root to read (forensics requires sudo)",
+      "Always check log rotation - oldest logs may have crucial early data"
+    ],
+    "common_mistakes": [
+      "Not using `tail -f` for real-time monitoring",
+      "Reading entire log with `cat` instead of `tail` or `less`",
+      "Forgetting to check `*.1`, `*.2.gz` rotated archives",
+      "Missing journalctl on modern systems (uses systemd)"
+    ],
+    "industry_standards": [
+      "NIST 800-92: Computer Security Log Management",
+      "PCI-DSS Requirement 10: Track and monitor all access",
+      "ISO 27001 A.12.4: Logging and Monitoring"
+    ],
+    "verification_command": "tail -5 /var/log/syslog 2>/dev/null | head -5 || journalctl -n 5 --no-pager",
+    "expected_output": "Last 5 log entries from system log",
+    "hints": [
+      "`less` commands: / search, n next, G end, g start, q quit",
+      "`tail -f` follows the log live - great for real-time monitoring",
+      "journalctl is the modern way - `-u` for unit, `--since` for time"
+    ],
+    "next_steps": [
+      "Task 020: Investigate authentication logs",
+      "Task 040: Build log monitoring scripts",
+      "Task 080: SIEM concepts and log forwarding"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 8,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_018"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL has limited logging by default. journalctl may not work if systemd isn't running (older WSL). Modern WSL2 with systemd works fully."
+  },
+  {
+    "task_id": "foundation_020",
+    "concept_id": "log_analysis",
+    "phase": 1,
+    "domain": "Foundation",
+    "sequence_number": 20,
+    "title": "Investigate Authentication Logs",
+    "what": "Specifically investigate authentication-related logs. Identify successful logins, failed attempts, sudo usage, and SSH activity. This is the most common security investigation.",
+    "why": "Authentication events are THE most important security data. Every account compromise leaves traces here. Every privilege escalation is logged. Every SSH attempt is recorded. If you only learn one log analysis skill, make it this one.",
+    "when": "Investigating account compromises (most common task). After security alerts about authentication. Daily review for brute force attempts. After unusual user behavior. Compliance audits.",
+    "core_principle": "Authentication Auditing - Every access attempt must be logged and reviewable. This is the bedrock of access control.",
+    "career_relevance": {
+      "cloud_security": "AWS CloudTrail, Azure AD logs, GCP Cloud Audit Logs - all show authentication. Same investigation patterns.",
+      "security_engineer": "This is interview question gold. 'Tell me how you'd investigate suspected account compromise' = this skill.",
+      "devsecops": "Pipeline authentication, service account usage - all needs auditing. Same log analysis applies."
+    },
+    "instruction": "Investigation patterns:\n1. Recent SSH activity: `sudo grep sshd /var/log/auth.log 2>/dev/null | tail -10` (or `/var/log/secure` on RHEL)\n2. Failed login attempts: `sudo grep 'Failed' /var/log/auth.log 2>/dev/null | tail -5`\n3. Successful logins: `sudo grep 'Accepted' /var/log/auth.log 2>/dev/null | tail -5`\n4. Sudo usage: `sudo grep 'sudo' /var/log/auth.log 2>/dev/null | tail -5`\n5. Use 'last' command: `last | head -10` (recent logins)\n6. Failed logins via lastb: `sudo lastb | head -5` (if any failures)\n\nLook for: unknown usernames, unusual times, unfamiliar IPs",
+    "command_hint": "sudo grep -E 'Failed|Accepted' /var/log/auth.log 2>/dev/null | tail -10",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Authentication log (Debian/Ubuntu)",
+        "security_significance": "CRITICAL - every authentication attempt logged here",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/secure",
+        "purpose": "Authentication log (RHEL/CentOS)",
+        "security_significance": "Same role as auth.log on RedHat systems",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/wtmp",
+        "purpose": "Binary log of all logins (use `last` command)",
+        "security_significance": "Historical record of all sessions",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/btmp",
+        "purpose": "Binary log of failed logins (use `lastb`)",
+        "security_significance": "Shows brute force attempts - high-value forensic data",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Multiple failed logins from same IP = brute force attack",
+      "Successful login after many failures = potential breach",
+      "Logins at unusual hours = compromised account",
+      "sudo commands you didn't run = privilege escalation",
+      "Logins from unexpected geographic locations = compromise"
+    ],
+    "common_mistakes": [
+      "Not using sudo to read auth logs (some require root)",
+      "Confusing successful 'Accepted' vs failed 'Failed' messages",
+      "Missing the source IP in log entries (key forensic detail)",
+      "Not correlating failed + successful attempts"
+    ],
+    "industry_standards": [
+      "PCI-DSS Requirement 10.2.4: Invalid logical access attempts logged",
+      "NIST 800-53 AU-2: Audit Events - authentication mandatory",
+      "MITRE ATT&CK T1110: Brute Force - detected through these logs",
+      "MITRE ATT&CK T1078: Valid Accounts - detected through these logs"
+    ],
+    "verification_command": "last -n 5",
+    "expected_output": "Last 5 login sessions",
+    "hints": [
+      "`last` reads /var/log/wtmp - shows successful logins",
+      "`lastb` reads /var/log/btmp - shows FAILED logins (suspicious!)",
+      "Patterns to grep: 'Failed password', 'Accepted password', 'Accepted publickey'"
+    ],
+    "next_steps": [
+      "Task 021: Review and consolidate Phase 1",
+      "Task 040: SSH security hardening",
+      "Task 090: Build authentication monitoring"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 10,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["foundation_019"],
+    "wsl_compatible": true,
+    "wsl_notes": "WSL may not have full authentication logs if no SSH server is running. The methodology applies; logs will be richer on real Linux servers."
+  }
+]

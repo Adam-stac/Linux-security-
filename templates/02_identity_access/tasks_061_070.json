@@ -1,0 +1,802 @@
+[
+  {
+    "task_id": "iam_061",
+    "concept_id": "user_creation",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 61,
+    "title": "Medium Review: User & Group Provisioning at Scale",
+    "what": "Review user and group provisioning by scripting the creation of a small team structure - multiple users, role groups, and shared directories - then auditing what you built.",
+    "why": "Provisioning one account is easy; provisioning a consistent team structure is where mistakes creep in. Reviewing this 20 tasks after first learning it confirms the skill has stuck and that you can apply it deliberately, not just recall the commands.",
+    "when": "Onboarding a whole team. Building a new environment. Setting up a lab or staging system. Migrating users between systems. Any bulk identity operation.",
+    "core_principle": "Consistency at Scale - One-off provisioning hides inconsistency. Structured, repeatable provisioning makes the access model auditable.",
+    "career_relevance": {
+      "cloud_security": "Bulk IAM user/group creation via scripts or IaC is routine cloud work - the same consistency discipline applies.",
+      "security_engineer": "Auditing a provisioning batch for mistakes is real work. Reviewing your own structure catches errors before attackers do.",
+      "devsecops": "Provisioning is increasingly codified. Reviewing the resulting structure is how you verify the code did what you intended."
+    },
+    "instruction": "Provision and audit a team structure:\n1. Create role groups: `for g in engineering qa security; do sudo groupadd $g 2>/dev/null; done`\n2. Create users assigned to roles:\n```\nsudo useradd -m -s /bin/bash -G engineering dev_anna\nsudo useradd -m -s /bin/bash -G engineering,security dev_raj\nsudo useradd -m -s /bin/bash -G qa qa_lou\n```\n3. Audit your work - who is in each group: `for g in engineering qa security; do echo \"$g:\"; getent group $g; done`\n4. Audit per-user: `for u in dev_anna dev_raj qa_lou; do echo \"$u -> $(groups $u)\"; done`\n5. Create a shared engineering directory with SGID: `sudo mkdir -p /srv/eng && sudo chgrp engineering /srv/eng && sudo chmod 2770 /srv/eng && ls -ld /srv/eng`\n6. Verify only engineering members could write there: `getent group engineering`\n7. Cleanup: `for u in dev_anna dev_raj qa_lou; do sudo userdel -r $u 2>/dev/null; done; for g in engineering qa security; do sudo groupdel $g 2>/dev/null; done; sudo rm -rf /srv/eng`",
+    "command_hint": "for g in engineering qa security; do sudo groupadd $g; done && getent group engineering qa security",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Records every provisioned user",
+        "security_significance": "A provisioning batch should produce consistent, predictable entries here",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/group",
+        "purpose": "Records role group memberships",
+        "security_significance": "Group membership IS the access grant - audit it after every batch",
+        "is_critical": true
+      },
+      {
+        "path": "/srv/",
+        "purpose": "Conventional location for shared service/team data",
+        "security_significance": "Shared directories need correct group + SGID to enforce team isolation",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Inconsistent provisioning (some users missing a group) creates silent access gaps",
+      "SGID (2770) on shared dirs ensures new files inherit the team group - without it, collaboration breaks or over-shares",
+      "Bulk operations multiply mistakes - always audit the result, never assume",
+      "useradd -G without -a semantics: with useradd, -G sets supplementary groups at creation (fine); with usermod, you need -aG"
+    ],
+    "common_mistakes": [
+      "Provisioning users but forgetting to audit the resulting group membership",
+      "Missing SGID on shared directories (files end up in the wrong group)",
+      "Inconsistent shell/home settings across a batch",
+      "Not cleaning up test structures (lab sprawl becomes attack surface)"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-2: Account Management",
+      "CIS Benchmark Section 6.2: User and group settings",
+      "ISO 27001 A.9.2: User access management"
+    ],
+    "verification_command": "getent group | wc -l",
+    "expected_output": "Total number of groups (your test groups should be gone after cleanup)",
+    "hints": [
+      "useradd -G group1,group2 sets supplementary groups at creation time",
+      "Loops (for u in ...; do ...; done) make bulk provisioning consistent and auditable",
+      "Always run a per-group AND per-user audit after a provisioning batch"
+    ],
+    "next_steps": [
+      "Task 062: Multi-factor authentication concepts",
+      "Task 063: Sudo logging and command auditing",
+      "Task 080: Full user account audit"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "medium_review",
+    "prerequisites": ["iam_041", "iam_045", "iam_048"],
+    "wsl_compatible": true,
+    "wsl_notes": "Bulk user/group provisioning works fully in WSL. All accounts are WSL-only."
+  },
+  {
+    "task_id": "iam_062",
+    "concept_id": "multi_factor_authentication",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 62,
+    "title": "Multi-Factor Authentication Concepts",
+    "what": "Understand multi-factor authentication (MFA) on Linux: the auth factors model, how PAM modules like pam_google_authenticator add a second factor, and where MFA fits in the SSH and login flow.",
+    "why": "Passwords and even keys can be stolen. MFA requires a second, independent factor - something you have (a token/phone) on top of something you know (password) or something you are. It's one of the highest-impact controls against credential theft, and it's expected on any serious system.",
+    "when": "Hardening access to sensitive systems. Meeting compliance (most frameworks now require MFA for privileged access). Protecting bastion/jump hosts. Any internet-exposed administrative access.",
+    "core_principle": "Independent Factors - Security multiplies when factors are independent. Stealing a password shouldn't be enough; the attacker must also defeat a separate factor.",
+    "career_relevance": {
+      "cloud_security": "MFA enforcement is foundational cloud security - AWS/Azure/GCP all require it for privileged access. Understanding the Linux model clarifies the cloud model.",
+      "security_engineer": "MFA rollout and troubleshooting is common security work. Knowing the PAM integration point is essential.",
+      "devsecops": "MFA on CI/CD access and bastion hosts is standard. Configuring and codifying it is DevSecOps work."
+    },
+    "instruction": "Explore MFA concepts (mostly READ - actual TOTP setup is optional):\n1. Understand the three factor categories:\n   - Knowledge (password, PIN)\n   - Possession (TOTP app, hardware key, smart card)\n   - Inherence (fingerprint, face)\n2. Check if a TOTP PAM module is available: `ls /usr/lib/*/security/pam_google_authenticator.so 2>/dev/null || echo 'not installed - would be: apt install libpam-google-authenticator'`\n3. See where MFA would hook into SSH: `grep -i 'auth' /etc/pam.d/sshd 2>/dev/null | grep -vE '^#'`\n4. Understand the SSH config side: MFA via PAM needs `ChallengeResponseAuthentication yes` (or `KbdInteractiveAuthentication yes`) and `UsePAM yes` in sshd_config\n5. Check current SSH settings: `sudo grep -iE 'usepam|challengeresponse|kbdinteractive|authenticationmethods' /etc/ssh/sshd_config`\n6. Understand AuthenticationMethods: `AuthenticationMethods publickey,keyboard-interactive` forces BOTH a key AND a second factor\n7. Reflect: where in the auth flow does the second factor get checked? (Answer: PAM auth stack, after or alongside the first factor)",
+    "command_hint": "sudo grep -iE 'usepam|authenticationmethods' /etc/ssh/sshd_config",
+    "filesystem_paths": [
+      {
+        "path": "/etc/pam.d/sshd",
+        "purpose": "PAM stack for SSH - where a TOTP module would be added",
+        "security_significance": "The integration point for MFA on SSH logins",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "SSH server config - AuthenticationMethods enforces multi-factor",
+        "security_significance": "Must enable UsePAM and challenge-response for PAM-based MFA to work",
+        "is_critical": true
+      },
+      {
+        "path": "~/.google_authenticator",
+        "purpose": "Per-user TOTP secret and recovery codes (if pam_google_authenticator is used)",
+        "security_significance": "Contains the MFA seed - must be 400/600, owned by the user, never shared",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "MFA defeats stolen-password and stolen-key attacks - the attacker still lacks the second factor",
+      "AuthenticationMethods publickey,keyboard-interactive requires BOTH (comma = AND); space-separated = alternative paths",
+      "The TOTP secret file (~/.google_authenticator) is itself sensitive - protect it like a private key",
+      "Misconfigured MFA can lock everyone out - always keep a tested fallback path during rollout",
+      "Recovery/scratch codes must be stored securely - they bypass the second factor"
+    ],
+    "common_mistakes": [
+      "Enabling MFA in PAM but forgetting UsePAM/ChallengeResponseAuthentication in sshd_config (MFA silently not enforced)",
+      "Misunderstanding AuthenticationMethods comma (AND) vs space (OR-like alternatives)",
+      "Rolling out MFA with no fallback and locking out all admins",
+      "Leaving the TOTP secret file world-readable",
+      "Not securely distributing/storing recovery codes"
+    ],
+    "industry_standards": [
+      "NIST 800-63B: Authenticator Assurance Levels (AAL2+ requires MFA)",
+      "PCI-DSS 8.4/8.5: MFA for administrative and remote access",
+      "CIS Controls v8 6.3/6.4: MFA for externally-exposed and administrative access",
+      "NIST 800-53 IA-2(1): MFA for privileged accounts"
+    ],
+    "verification_command": "sudo grep -ic 'usepam' /etc/ssh/sshd_config",
+    "expected_output": "Count of UsePAM lines in sshd_config (typically 1)",
+    "hints": [
+      "Three factor types: knowledge, possession, inherence - MFA combines two or more DIFFERENT types",
+      "PAM is the integration point; sshd_config's AuthenticationMethods enforces the combination",
+      "Comma in AuthenticationMethods = AND (all required); space = alternative method sets",
+      "Always keep a tested fallback when rolling out MFA"
+    ],
+    "next_steps": [
+      "Task 063: Sudo logging and command auditing",
+      "Task 064: Account expiration and inactive account policy",
+      "Task 068: Medium review - SSH and remote access security"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_053", "iam_055"],
+    "wsl_compatible": true,
+    "wsl_notes": "PAM and sshd_config exist in WSL for reading and understanding. Actually testing TOTP MFA needs libpam-google-authenticator and a running SSH server - optional in WSL, but the concepts transfer directly to real servers."
+  },
+  {
+    "task_id": "iam_063",
+    "concept_id": "sudo_configuration",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 63,
+    "title": "Sudo Logging and Command Auditing",
+    "what": "Configure and read sudo's audit trail: where sudo logs go, how to enable detailed logging (including I/O logging with log_input/log_output), and how to review who ran what as whom.",
+    "why": "Sudo's value isn't just controlled escalation - it's accountability. Every sudo command can be logged, creating an audit trail of all privileged activity. Without logging, you have privilege escalation with no accountability. Attackers know to clear these logs.",
+    "when": "After configuring sudo access. During security audits ('who ran this command?'). Incident response (reconstructing attacker actions). Compliance (privileged activity must be logged). Forensic investigations.",
+    "core_principle": "Accountability Through Logging - Privilege without an audit trail is unaccountable power. Every escalation must be attributable.",
+    "career_relevance": {
+      "cloud_security": "Cloud audit logs (CloudTrail) capture privileged API calls - sudo logs are the on-host equivalent. Same accountability principle.",
+      "security_engineer": "Sudo log review is standard during investigations. Configuring detailed sudo logging is a hardening task.",
+      "devsecops": "Privileged automation must be auditable. Sudo I/O logging on automation accounts is a DevSecOps control."
+    },
+    "instruction": "Explore sudo's audit trail:\n1. Find where sudo currently logs: `sudo grep -r sudo /var/log/auth.log 2>/dev/null | tail -10` (Debian/Ubuntu) or `/var/log/secure` (RHEL)\n2. Examine a sudo log line - note it shows: timestamp, user, TTY, working dir, target user, command\n3. Check sudoers logging settings: `sudo grep -iE 'logfile|log_input|log_output|syslog' /etc/sudoers /etc/sudoers.d/* 2>/dev/null`\n4. Understand a dedicated sudo logfile: adding `Defaults logfile=\"/var/log/sudo.log\"` sends sudo logs to their own file\n5. Understand I/O logging: `Defaults log_input, log_output` records the FULL terminal session of sudo commands (powerful for forensics)\n6. See where I/O logs would live: `sudo ls -la /var/log/sudo-io/ 2>/dev/null || echo 'I/O logging not enabled'`\n7. Test it yourself: run `sudo id` then immediately `sudo grep \"$(whoami).*sudo\" /var/log/auth.log 2>/dev/null | tail -3` - see your own command logged\n8. Reflect: an attacker with root can edit these logs - this is why centralized/remote logging matters (covered later)",
+    "command_hint": "sudo grep 'sudo' /var/log/auth.log 2>/dev/null | tail -10",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Default sudo log destination (Debian/Ubuntu)",
+        "security_significance": "Every sudo invocation logged here - the primary privileged-activity audit trail",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/secure",
+        "purpose": "Default sudo log destination (RHEL/CentOS)",
+        "security_significance": "Same role as auth.log on RedHat-based systems",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/sudo-io/",
+        "purpose": "Full terminal session recordings when log_input/log_output enabled",
+        "security_significance": "Captures everything typed and displayed during sudo sessions - forensic gold, but sensitive",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Where logging Defaults are configured",
+        "security_significance": "logfile, log_input, log_output Defaults control the depth of the audit trail",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Default sudo logging records command + context, but NOT command output - I/O logging adds full session capture",
+      "An attacker who gains root can tamper with local sudo logs - remote/centralized logging is the defense",
+      "I/O logs can capture sensitive data (passwords typed into prompts) - protect /var/log/sudo-io strictly",
+      "Cleared or gapped sudo logs are a strong compromise indicator",
+      "Failed sudo attempts are also logged - repeated failures may indicate misuse or probing"
+    ],
+    "common_mistakes": [
+      "Assuming sudo is logged in detail by default (basic logging yes, I/O logging no)",
+      "Enabling I/O logging without securing /var/log/sudo-io (sensitive capture, loose permissions)",
+      "Relying solely on local logs that a root-level attacker can edit",
+      "Not knowing which file sudo logs to on a given distro",
+      "Overlooking failed sudo attempts during investigations"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.2.x: Ensure sudo log file exists / sudo commands use pty",
+      "PCI-DSS 10.2.2: Log all actions taken by privileged users",
+      "NIST 800-53 AU-2 / AU-12: Audit Events / Audit Generation",
+      "MITRE ATT&CK T1070: Indicator Removal (attackers clear these logs)"
+    ],
+    "verification_command": "sudo grep -c 'sudo' /var/log/auth.log 2>/dev/null || echo 0",
+    "expected_output": "A count of sudo-related log entries (grows each time you use sudo)",
+    "hints": [
+      "Default logging = command + context; add Defaults log_input,log_output for full session capture",
+      "Run a sudo command, then immediately grep the auth log - watch your own action appear",
+      "Defaults logfile=\"/var/log/sudo.log\" separates sudo logs from general auth logs",
+      "Local logs are tamperable by root - this motivates centralized logging (a later topic)"
+    ],
+    "next_steps": [
+      "Task 064: Account expiration and inactive account policy",
+      "Task 065: Medium review - sudo and privilege escalation",
+      "Task 191: Incident response - reconstructing privileged activity"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["iam_050", "iam_051"],
+    "wsl_compatible": true,
+    "wsl_notes": "Sudo logging works in WSL - sudo commands are logged to /var/log/auth.log. I/O logging can be enabled and tested in WSL2 as well."
+  },
+  {
+    "task_id": "iam_064",
+    "concept_id": "account_expiration",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 64,
+    "title": "Account Expiration and Inactive Account Policy",
+    "what": "Configure account expiration dates and inactivity-based disabling with `chage` and `usermod -e`, and set the system-wide INACTIVE default. Distinguish password expiry from account expiry.",
+    "why": "Accounts outlive their purpose - contractors leave, projects end, people forget. Stale active accounts are a top breach vector because nobody is watching them. Expiration and inactivity policies make accounts self-disable, closing the gap that manual offboarding misses.",
+    "when": "Provisioning contractor or temporary accounts (set an end date upfront). Hardening to meet compliance. Cleaning up after audits find dormant accounts. Building secure baselines.",
+    "core_principle": "Time-Bounded Access - Access should expire by default, not persist by default. An account nobody is watching is an account an attacker can use.",
+    "career_relevance": {
+      "cloud_security": "Cloud credentials and temporary access (STS tokens, time-bound roles) embody time-bounded access - the same principle.",
+      "security_engineer": "Dormant account findings are common audit results. Expiration/inactivity policy is the systemic fix.",
+      "devsecops": "Short-lived, auto-expiring credentials for pipelines are best practice - this is the account-level equivalent."
+    },
+    "instruction": "Practice account and inactivity expiration:\n1. Create a test 'contractor' account: `sudo useradd -m -s /bin/bash contractor1`\n2. Set an account expiration date (account fully disables on this date): `sudo usermod -e 2026-09-30 contractor1`\n3. View it: `sudo chage -l contractor1 | grep -i 'account expires'`\n4. Understand the difference: password expiry (must CHANGE password) vs account expiry (account is DISABLED entirely)\n5. Set inactivity disabling - account disables N days after password expires: `sudo chage -I 30 contractor1`\n6. View inactivity setting: `sudo chage -l contractor1 | grep -i inactive`\n7. Check the system-wide default: `grep -i '^INACTIVE' /etc/default/useradd`\n8. Combine a full temporary-account policy: `sudo chage -M 60 -I 14 -E 2026-09-30 contractor1 && sudo chage -l contractor1`\n9. Cleanup: `sudo userdel -r contractor1`",
+    "command_hint": "sudo usermod -e 2026-09-30 contractor1 && sudo chage -l contractor1",
+    "filesystem_paths": [
+      {
+        "path": "/etc/shadow",
+        "purpose": "Stores both password aging AND account expiration (field 8 = account expiry date)",
+        "security_significance": "Account expiry here disables the account entirely on the given date",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/default/useradd",
+        "purpose": "System-wide defaults including INACTIVE (default inactivity-disable period)",
+        "security_significance": "Setting a sane INACTIVE default makes every new account self-disable if dormant",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Password aging defaults that interact with inactivity policy",
+        "security_significance": "PASS_MAX_DAYS plus INACTIVE together bound an unused account's lifespan",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Password expiry forces a change but the account stays usable; account expiry (-E) disables it outright",
+      "Inactivity disabling (-I) auto-disables accounts N days after the password expires - catches forgotten accounts",
+      "Setting an expiry date at provisioning time is the cleanest control for contractors and temp staff",
+      "An expired account in /etc/shadow has its expiry field set to a past day-count - login is refused",
+      "Without these policies, offboarding relies entirely on humans remembering - and they don't"
+    ],
+    "common_mistakes": [
+      "Confusing -M (password max age) with -E (account expiration date)",
+      "Confusing -I (inactivity disable) with -m (password minimum age)",
+      "Provisioning contractor accounts with no end date 'to fix later' (later never comes)",
+      "Forgetting the system-wide INACTIVE default, so only manually-configured accounts are protected",
+      "Setting an expiry date in the past by mistake (immediately disables the account)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.4.1.4: Ensure inactive password lock is 30 days or less",
+      "CIS Benchmark 5.4.1.5: Ensure all users last password change date is in the past",
+      "NIST 800-53 AC-2(3): Disable accounts after a defined period of inactivity",
+      "ISO 27001 A.9.2.6: Removal or adjustment of access rights"
+    ],
+    "verification_command": "grep -i '^INACTIVE' /etc/default/useradd",
+    "expected_output": "The system-wide INACTIVE default (often -1 = disabled, or a day count if hardened)",
+    "hints": [
+      "chage -E (capital E) sets the ACCOUNT expiration date; usermod -e does the same",
+      "chage -I (capital I) sets the inactivity period that disables the account post password-expiry",
+      "chage -l shows everything in human-readable form - use it to verify",
+      "Set the expiry date at provisioning time for any non-permanent account"
+    ],
+    "next_steps": [
+      "Task 065: Medium review - sudo and privilege escalation",
+      "Task 066: Long review - the complete identity lifecycle",
+      "Task 080: Full user account audit"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 11,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["iam_042", "iam_044", "iam_049"],
+    "wsl_compatible": true,
+    "wsl_notes": "Account and inactivity expiration work fully in WSL. chage and usermod -e function normally on WSL-managed accounts."
+  },
+  {
+    "task_id": "iam_065",
+    "concept_id": "sudo_configuration",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 65,
+    "title": "Medium Review: Sudo and Privilege Escalation Audit",
+    "what": "Review the full sudo picture - sudoers syntax, aliases, scoped NOPASSWD, logging - by auditing a system's privilege escalation posture and identifying the risky grants.",
+    "why": "Sudo misconfiguration is one of the most common and most dangerous findings in Linux audits. Reviewing sudo holistically, 15 tasks after first learning it, tests whether you can spot the dangerous patterns - which is exactly what an auditor or interviewer wants to see.",
+    "when": "Privilege escalation audits. Security assessments. Interview practical questions ('audit this sudoers file'). Pre-deployment hardening reviews. Incident response (could this account have done this?).",
+    "core_principle": "Audit the Escalation Paths - The fastest route from user to root is usually a sloppy sudo rule. Find it before the attacker does.",
+    "career_relevance": {
+      "cloud_security": "Auditing IAM policies for over-broad permissions is the cloud analogue - same 'find the risky grant' skill.",
+      "security_engineer": "Sudoers audits are a recurring deliverable. Spotting NOPASSWD-on-a-shell-spawner is exactly the expertise that's valued.",
+      "devsecops": "Reviewing automation accounts' sudo grants for over-scope is a core DevSecOps security task."
+    },
+    "instruction": "Conduct a privilege escalation audit:\n\n**Who can escalate:**\n1. Members of sudo/wheel: `getent group sudo wheel 2>/dev/null`\n2. Your own grants: `sudo -l 2>/dev/null`\n3. Everything in the drop-in directory: `sudo ls -la /etc/sudoers.d/ && sudo cat /etc/sudoers.d/* 2>/dev/null | grep -vE '^#|^$'`\n4. The main file's rules: `sudo grep -vE '^#|^$|^Defaults' /etc/sudoers`\n\n**Spot the dangerous patterns:**\n5. Look for NOPASSWD: ALL (passwordless root): `sudo grep -rE 'NOPASSWD.*ALL' /etc/sudoers /etc/sudoers.d/ 2>/dev/null`\n6. Look for command wildcards (argument injection risk): `sudo grep -rE 'NOPASSWD.*\\*|=.*\\*' /etc/sudoers /etc/sudoers.d/ 2>/dev/null`\n7. Mentally flag any NOPASSWD on shell-spawners (vi, vim, less, find, awk, env, etc. - GTFOBins territory)\n\n**Logging posture:**\n8. Confirm sudo logging exists: `sudo grep -c sudo /var/log/auth.log 2>/dev/null`\n9. Check for I/O logging: `sudo grep -riE 'log_input|log_output' /etc/sudoers /etc/sudoers.d/ 2>/dev/null || echo 'no I/O logging'`\n\n**Summary:** Write 3-4 sentences - rate the sudo posture, name the single riskiest grant (if any), recommend the top fix.",
+    "command_hint": "sudo grep -rE 'NOPASSWD.*ALL' /etc/sudoers /etc/sudoers.d/ 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/sudoers",
+        "purpose": "Main sudo policy - audit target",
+        "security_significance": "Defines all privilege escalation; the single most security-critical access file",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/sudoers.d/",
+        "purpose": "Drop-in rules - the place risky grants hide",
+        "security_significance": "Easy to overlook; every file here is a grant requiring audit",
+        "is_critical": true
+      },
+      {
+        "path": "/var/log/auth.log",
+        "purpose": "Sudo audit trail",
+        "security_significance": "Confirms whether privileged activity is actually being recorded",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "NOPASSWD: ALL = effectively passwordless root - almost never acceptable",
+      "Command wildcards (e.g. /bin/systemctl *) enable argument injection - a narrow rule becomes broad",
+      "NOPASSWD on any command that can spawn a shell (GTFOBins) = full privilege escalation",
+      "Rules in sudoers.d are as powerful as the main file but easier to forget during audits",
+      "No sudo logging = privilege escalation with zero accountability"
+    ],
+    "common_mistakes": [
+      "Auditing /etc/sudoers but forgetting /etc/sudoers.d/",
+      "Not recognising that 'safe-looking' commands (vi, find, awk, less) can spawn root shells",
+      "Treating NOPASSWD as merely a convenience rather than a risk multiplier",
+      "Skipping the logging-posture check (escalation must be auditable)",
+      "Not delivering a clear posture rating and a single top recommendation"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 5.2: Sudo configuration",
+      "NIST 800-53 AC-6: Least Privilege",
+      "MITRE ATT&CK T1548.003: Sudo and Sudo Caching",
+      "GTFOBins: catalogue of binaries abusable for privilege escalation"
+    ],
+    "verification_command": "sudo grep -rcE 'NOPASSWD' /etc/sudoers /etc/sudoers.d/ 2>/dev/null | tail -1",
+    "expected_output": "Count of NOPASSWD occurrences - investigate every one",
+    "hints": [
+      "The three red flags: NOPASSWD: ALL, command wildcards, NOPASSWD on shell-spawners",
+      "Always audit sudoers.d - that's where the dangerous one-liners live",
+      "Cross-reference command grants against GTFOBins mentally",
+      "End with a posture rating + the single highest-impact fix"
+    ],
+    "next_steps": [
+      "Task 066: Long review - the complete identity lifecycle",
+      "Task 067: PAM hardening review",
+      "Task 155: Privilege escalation hunting"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 15,
+    "exposure_type": "medium_review",
+    "prerequisites": ["iam_050", "iam_051", "iam_052", "iam_063"],
+    "wsl_compatible": true,
+    "wsl_notes": "Full sudo audit works in WSL. Your WSL user typically has broad sudo by default - note that as a finding in your practice audit."
+  },
+  {
+    "task_id": "iam_066",
+    "concept_id": "user_creation",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 66,
+    "title": "Long Review: The Complete Identity Lifecycle",
+    "what": "A comprehensive review tying together the entire identity lifecycle - creation, password policy, modification, group membership, expiration, lockout, and deletion - in one realistic end-to-end scenario.",
+    "why": "Identity management is a lifecycle, not a set of commands. Reviewing the whole arc 25 tasks after starting Phase 2 confirms you can run the entire process deliberately - which is exactly what identity governance roles require.",
+    "when": "This IS identity governance work. Every employee, contractor, and service account traverses this lifecycle. Interview scenarios frequently walk through it end-to-end.",
+    "core_principle": "Lifecycle Governance - Strong identity security isn't any single setting; it's disciplined management of access from creation through to clean removal.",
+    "career_relevance": {
+      "cloud_security": "Cloud identity lifecycle automation (joiner/mover/leaver) is highly valued - this scenario is its on-host foundation.",
+      "security_engineer": "Identity governance is a core security domain. Demonstrating the full lifecycle fluently is interview-grade competence.",
+      "devsecops": "Service account lifecycle in pipelines mirrors this exactly - provision, scope, rotate, expire, remove."
+    },
+    "instruction": "Complete the full lifecycle for a contractor, 'Devon', start to finish:\n\n**1. Onboard with security from day one:**\n```\nsudo useradd -m -s /bin/bash -c 'Devon Lee (contractor)' devon\nsudo passwd devon                       # set a temporary password\nsudo chage -d 0 devon                   # force change on first login\nsudo chage -M 60 -W 7 devon             # 60-day max age, 7-day warning\nsudo usermod -e 2026-08-31 devon        # account auto-expires at contract end\nsudo chage -I 14 devon                  # disable if inactive 14 days post-expiry\n```\n**2. Verify the onboarding:** `sudo chage -l devon && id devon`\n\n**3. Grant role access:**\n```\nsudo groupadd project_x 2>/dev/null\nsudo usermod -aG project_x devon\ngroups devon\n```\n\n**4. Mid-contract change (added to a second project):**\n```\nsudo groupadd project_y 2>/dev/null\nsudo usermod -aG project_y devon        # note: -aG, never plain -G\ngroups devon\n```\n\n**5. Incident: Devon's account shows suspicious activity - lock immediately:**\n```\nsudo usermod -L devon\nsudo passwd -S devon                    # confirm locked\nsudo find / -user devon 2>/dev/null      # inventory their footprint BEFORE any deletion\n```\n\n**6. Cleared / contract ends - clean offboarding:**\n```\nsudo usermod -s /usr/sbin/nologin devon # belt-and-braces: kill interactive login\nsudo chage -E 0 devon                   # expire the account now\n# (after the audit-retention period) full removal:\nsudo userdel -r devon\nsudo groupdel project_x project_y\n```\n**7. Confirm clean:** `id devon 2>&1; sudo find / -nouser 2>/dev/null | head -5`\n\n**Write a 4-sentence summary:** which steps reduce risk, and why is 'lock before delete' the right order?",
+    "command_hint": "sudo useradd -m -s /bin/bash -c 'Devon Lee (contractor)' devon && sudo chage -d 0 devon && sudo usermod -e 2026-08-31 devon",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Account record across the entire lifecycle",
+        "security_significance": "Reflects creation, shell changes for offboarding, and final removal",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Password aging, lock state, and account expiry across the lifecycle",
+        "security_significance": "Holds the most security-relevant lifecycle state - aging, lock, expiry",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/group",
+        "purpose": "Group membership through role grants and changes",
+        "security_significance": "Tracks access grants as the contractor's role evolves",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Onboarding with expiry + inactivity policy means the account self-disables even if offboarding is forgotten",
+      "Forced first-login password change prevents temporary-password reuse",
+      "usermod -aG (append) is mandatory on role changes - plain -G silently wipes existing memberships",
+      "Lock-before-delete preserves evidence and is reversible; delete-first destroys forensic data",
+      "Always inventory a user's files (find -user) before deletion to avoid orphaned, re-claimable files"
+    ],
+    "common_mistakes": [
+      "Provisioning a contractor with no expiry date",
+      "Skipping the forced first-login password change",
+      "Using usermod -G instead of -aG on a role change (wipes other groups)",
+      "Deleting the account during an incident (evidence destroyed)",
+      "Not inventorying the user's files before removal (orphaned files left behind)",
+      "Forgetting to write the summary - the reasoning is the deliverable"
+    ],
+    "industry_standards": [
+      "NIST 800-53 AC-2: Account Management (full lifecycle)",
+      "ISO 27001 A.9.2: User access management",
+      "CIS Benchmark Section 5.4 and 6.2: Account hygiene",
+      "Joiner/Mover/Leaver (JML) process - standard identity governance model"
+    ],
+    "verification_command": "id devon 2>&1 | head -1",
+    "expected_output": "During the scenario: Devon's id output. After cleanup: 'no such user' - confirming clean removal",
+    "hints": [
+      "Onboarding order: create -> temp password -> force change -> aging -> expiry -> inactivity -> groups",
+      "Role change: ALWAYS usermod -aG (append)",
+      "Offboarding order: lock FIRST -> inventory files -> disable shell -> expire -> (after retention) delete",
+      "Lock is reversible and preserves evidence; deletion is permanent - order matters"
+    ],
+    "next_steps": [
+      "Task 067: PAM hardening review",
+      "Task 068: Medium review - SSH and remote access security",
+      "Task 080: Full user account audit"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "long_review",
+    "prerequisites": ["iam_041", "iam_042", "iam_043", "iam_044", "iam_048", "iam_061", "iam_064"],
+    "wsl_compatible": true,
+    "wsl_notes": "The complete lifecycle works in WSL. Practice the whole arc freely - all accounts and groups are WSL-only and fully removable."
+  },
+  {
+    "task_id": "iam_067",
+    "concept_id": "pam_authentication",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 67,
+    "title": "Medium Review: PAM Hardening",
+    "what": "Review PAM by tracing how a real authentication decision flows through the stack, and audit the PAM configuration of key services (login, sudo, sshd) for weaknesses.",
+    "why": "PAM is the engine behind nearly every authentication decision, yet it's the layer people understand least. Reviewing it 14 tasks after first exposure - by tracing real decisions and auditing real stacks - turns abstract knowledge into the practical skill audits demand.",
+    "when": "Authentication hardening reviews. Troubleshooting why a login succeeds or fails. Security audits of authentication. Verifying that lockout, complexity, and MFA modules are actually wired in.",
+    "core_principle": "Trace the Decision - To secure authentication, follow an actual auth attempt through the PAM stack module by module. The decision is made by the stack, not by any single setting.",
+    "career_relevance": {
+      "cloud_security": "Federated auth and policy stacks are conceptually layered like PAM - tracing a decision through layers is a transferable skill.",
+      "security_engineer": "PAM audits catch missing lockout, weak complexity, and rogue modules. This is differentiator-level authentication expertise.",
+      "devsecops": "PAM config is codified into golden images - reviewing it for correctness is a DevSecOps verification task."
+    },
+    "instruction": "Audit PAM by tracing decisions (READ ONLY - never edit PAM without a fallback root session):\n\n**Trace a login decision:**\n1. Open the login stack: `cat /etc/pam.d/login | grep -vE '^#|^$'`\n2. Follow the includes - find what common-* files it pulls in: `grep -E 'common-|include|substack' /etc/pam.d/login`\n3. Read the shared auth stack: `cat /etc/pam.d/common-auth 2>/dev/null | grep -vE '^#|^$'`\n4. For each line, identify: type (auth/account/password/session), control flag (required/requisite/sufficient/optional), module\n\n**Audit for hardening:**\n5. Is lockout wired in? `grep -rE 'faillock|tally' /etc/pam.d/ 2>/dev/null`\n6. Is password complexity wired in? `grep -rE 'pwquality|cracklib' /etc/pam.d/ 2>/dev/null`\n7. Check the sudo and sshd stacks: `cat /etc/pam.d/sudo /etc/pam.d/sshd 2>/dev/null | grep -vE '^#|^$'`\n\n**Look for danger:**\n8. Scan for anything alarming - pam_permit in an auth stack would be a backdoor: `grep -rE 'pam_permit|pam_rootok' /etc/pam.d/ 2>/dev/null`\n   (pam_rootok in /etc/pam.d/su is normal; pam_permit in auth stacks is not)\n9. List available modules: `ls /usr/lib/*/security/ 2>/dev/null | sort -u | head -20`\n\n**Summary:** Write 3-4 sentences - is lockout present? Is complexity present? Any alarming modules? What's the top hardening gap?",
+    "command_hint": "cat /etc/pam.d/common-auth 2>/dev/null | grep -vE '^#|^$'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/pam.d/common-auth",
+        "purpose": "Shared auth stack included by many services (Debian)",
+        "security_significance": "A single change here affects login, sudo, sshd and more - high blast radius",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/login",
+        "purpose": "PAM stack for console/tty logins",
+        "security_significance": "Governs local console authentication - trace it to understand local access",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/sshd",
+        "purpose": "PAM stack for SSH logins",
+        "security_significance": "Governs remote access auth - the most-attacked path",
+        "is_critical": true
+      },
+      {
+        "path": "/usr/lib/*/security/",
+        "purpose": "PAM module binaries",
+        "security_significance": "An unexpected or malicious .so here = backdoored authentication system-wide",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Control flow matters: a 'sufficient' success can short-circuit the rest of the stack",
+      "Missing pam_faillock = no brute-force lockout regardless of SSH settings",
+      "Missing pam_pwquality = weak passwords accepted regardless of policy intent",
+      "pam_permit in an auth stack is a catastrophic backdoor - it makes auth always succeed",
+      "common-* files have wide blast radius - one edit changes many services at once"
+    ],
+    "common_mistakes": [
+      "Reading a service's pam.d file but not following its include/substack lines",
+      "Confusing the four module types or the four control flags",
+      "Assuming lockout/complexity are present without grepping for the modules",
+      "Not recognising pam_rootok in /etc/pam.d/su as normal vs pam_permit as dangerous",
+      "Editing PAM during review without a fallback root session (lockout risk)"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 5.3: Configure PAM",
+      "NIST 800-53 IA-2 / IA-5: Identification and Authentication / Authenticator Management",
+      "Linux-PAM System Administrators' Guide"
+    ],
+    "verification_command": "grep -rlE 'pam_unix' /etc/pam.d/ 2>/dev/null | wc -l",
+    "expected_output": "Count of PAM service files referencing pam_unix (the core auth module) - typically several",
+    "hints": [
+      "Trace, don't just read - follow every include/substack to see the full decision path",
+      "Four types: auth, account, password, session. Four flags: required, requisite, sufficient, optional",
+      "Confirm hardening modules are actually wired in: grep for faillock and pwquality",
+      "pam_rootok in su is fine; pam_permit in an auth stack is a backdoor"
+    ],
+    "next_steps": [
+      "Task 068: Medium review - SSH and remote access security",
+      "Task 069: su, login restrictions review",
+      "Task 145: Comprehensive authentication hardening"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 15,
+    "exposure_type": "medium_review",
+    "prerequisites": ["iam_053", "iam_057", "iam_058", "iam_062"],
+    "wsl_compatible": true,
+    "wsl_notes": "PAM config files are readable in WSL for tracing and auditing. Module paths may vary slightly by distro. Do not edit PAM in WSL without a way to restart the distro from Windows as a fallback."
+  },
+  {
+    "task_id": "iam_068",
+    "concept_id": "ssh_hardening",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 68,
+    "title": "Medium Review: SSH and Remote Access Security",
+    "what": "Review SSH end-to-end - key authentication, server hardening, client config, and MFA hooks - by auditing a system's complete remote-access posture and prioritizing the fixes.",
+    "why": "SSH is the most-attacked service on the internet and the primary remote entry point you'll defend. Reviewing it holistically, 14 tasks after first exposure, tests whether you can assess remote-access security the way an auditor or interviewer expects.",
+    "when": "Remote access security audits. Pre-exposure hardening reviews. Interview practicals ('assess this server's SSH security'). Incident response after suspected SSH compromise. Building secure server baselines.",
+    "core_principle": "Defend the Primary Entry Point - SSH is where attackers knock first. A holistic, prioritized review of the whole SSH stack is one of the highest-leverage security activities.",
+    "career_relevance": {
+      "cloud_security": "Every cloud instance is reached via SSH - holistic SSH posture review is foundational, daily cloud security work.",
+      "security_engineer": "SSH posture audits are a recurring deliverable; knowing every relevant setting and how they interact is expected.",
+      "devsecops": "SSH hardening is codified across images and pipelines - reviewing the whole posture verifies the code is correct."
+    },
+    "instruction": "Conduct a complete remote-access security audit:\n\n**Server posture (sshd_config):**\n1. `sudo grep -iE 'permitrootlogin|passwordauthentication|pubkeyauthentication|maxauthtries|x11forwarding|permitemptypasswords|logingracetime' /etc/ssh/sshd_config`\n2. Check for an allowlist: `sudo grep -iE 'allowusers|allowgroups|denyusers' /etc/ssh/sshd_config`\n3. Check for drop-in overrides: `sudo ls /etc/ssh/sshd_config.d/ 2>/dev/null && sudo cat /etc/ssh/sshd_config.d/*.conf 2>/dev/null | grep -vE '^#|^$'`\n4. Validate syntax: `sudo sshd -t && echo 'syntax OK'`\n5. See the EFFECTIVE running config: `sudo sshd -T 2>/dev/null | grep -iE 'permitrootlogin|passwordauthentication|pubkeyauthentication|maxauthtries'`\n\n**Key hygiene:**\n6. Your key permissions: `ls -la ~/.ssh/ 2>/dev/null`\n7. Who can key-auth as you: `wc -l ~/.ssh/authorized_keys 2>/dev/null` and review each line's comment\n8. Host keys present and protected: `sudo ls -la /etc/ssh/ssh_host_*_key 2>/dev/null`\n\n**MFA / extra factors:**\n9. `sudo grep -iE 'usepam|authenticationmethods' /etc/ssh/sshd_config`\n\n**Activity check:**\n10. Recent SSH auth events: `sudo grep -E 'sshd.*(Accepted|Failed)' /var/log/auth.log 2>/dev/null | tail -10`\n\n**Summary:** Write 4 sentences - rate the SSH posture, list the top 3 fixes in priority order, and note the single highest-risk current setting.",
+    "command_hint": "sudo grep -iE 'permitrootlogin|passwordauthentication|pubkeyauthentication|maxauthtries' /etc/ssh/sshd_config",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "SSH server configuration - the core audit target",
+        "security_significance": "Defines remote-access security; the highest-leverage config on a server",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/sshd_config.d/",
+        "purpose": "Drop-in overrides for sshd config",
+        "security_significance": "Can silently override the main file - must be included in any SSH audit",
+        "is_critical": true
+      },
+      {
+        "path": "~/.ssh/authorized_keys",
+        "purpose": "Public keys permitted to log in as a user",
+        "security_significance": "A persistence target - unexpected or uncommented keys are critical findings",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/ssh/ssh_host_ed25519_key",
+        "purpose": "Server's private host key",
+        "security_significance": "If stolen, enables server impersonation (MITM) - must be root-only, 600",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "PermitRootLogin yes + PasswordAuthentication yes is the default brute-force target - both should be no/restricted",
+      "Effective config (sshd -T) can differ from the file due to drop-ins and defaults - always check both",
+      "Loose key permissions cause SSH to silently refuse the key - and over-permissive ~/.ssh leaks layout",
+      "Unaudited authorized_keys entries are invisible backdoors",
+      "Posture is only as strong as the weakest enabled path - strong keys don't help if password auth is still on"
+    ],
+    "common_mistakes": [
+      "Auditing the config file but not the effective running config (sshd -T)",
+      "Forgetting drop-in files in sshd_config.d/",
+      "Assuming key auth is in use without confirming password auth is disabled",
+      "Not reviewing each authorized_keys line (who is that key for?)",
+      "Delivering findings without a prioritized fix list - prioritization is the deliverable"
+    ],
+    "industry_standards": [
+      "CIS Benchmark Section 5.1: Configure SSH Server",
+      "NIST 800-53 AC-17: Remote Access",
+      "DISA STIG: extensive SSH requirements",
+      "MITRE ATT&CK T1110 / T1078: Brute Force / Valid Accounts (SSH hardening mitigates both)"
+    ],
+    "verification_command": "sudo sshd -t && echo 'sshd_config valid'",
+    "expected_output": "sshd_config valid (or specific syntax errors to address)",
+    "hints": [
+      "Always compare the file (grep sshd_config) against the effective config (sshd -T)",
+      "Include sshd_config.d/ drop-ins - they override the main file",
+      "Review authorized_keys line by line - every key is an access grant",
+      "End with a prioritized fix list: usually disable root SSH, disable password SSH, lower MaxAuthTries"
+    ],
+    "next_steps": [
+      "Task 069: su, login restrictions review",
+      "Task 070: Linux capabilities review",
+      "Task 081: Phase 3 - Network Security begins"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "medium_review",
+    "prerequisites": ["iam_054", "iam_055", "iam_056", "iam_058", "iam_062"],
+    "wsl_compatible": true,
+    "wsl_notes": "Full SSH audit works in WSL2 if openssh-server is installed. sshd -t and sshd -T function normally. WSL is rarely network-exposed, so this is practice - but the audit methodology transfers directly to production servers."
+  },
+  {
+    "task_id": "iam_069",
+    "concept_id": "login_restrictions",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 69,
+    "title": "Short Review: Login Paths and Console Security",
+    "what": "Review the non-SSH access paths - su, console/tty login, login restrictions - and audit which privilege and login paths remain open on a system.",
+    "why": "Hardening SSH is necessary but not sufficient. su, direct console login, and login-restriction configs are paths attackers and auditors both check. Reviewing them shortly after first exposure ensures you don't leave a back door open while bolting the front one.",
+    "when": "Comprehensive access hardening. Audits that must cover ALL access paths, not just SSH. Securing systems with physical/console exposure. Compliance baselines that mandate restricted root and su.",
+    "core_principle": "Cover Every Path - Attackers use whichever door is unlocked. An access audit that only looks at SSH is an incomplete audit.",
+    "career_relevance": {
+      "cloud_security": "Console access to cloud instances (serial console, recovery access) is a real path - restricting it is part of baseline hardening.",
+      "security_engineer": "su restrictions and login controls are standard, commonly-missed CIS audit items.",
+      "devsecops": "'Who can become root and from where' is codified into hardening playbooks - reviewing it verifies the baseline."
+    },
+    "instruction": "Audit the non-SSH access paths:\n\n**su restrictions:**\n1. Is su restricted to a group? `grep -iE 'pam_wheel' /etc/pam.d/su`\n2. Who is in wheel/sudo (and could therefore su, if pam_wheel is set)? `getent group wheel sudo 2>/dev/null`\n\n**Direct root login:**\n3. Can root log in at the console? `cat /etc/securetty 2>/dev/null | grep -vE '^#|^$' || echo 'securetty absent (modern default - check sshd_config and su instead)'`\n4. Can root log in via SSH? `sudo grep -i permitrootlogin /etc/ssh/sshd_config`\n\n**Login restriction configs:**\n5. Any pam_access rules? `grep -vE '^#|^$' /etc/security/access.conf 2>/dev/null | head -10`\n6. Is a maintenance lockout file present? `cat /etc/nologin 2>/dev/null && echo '(non-root logins currently BLOCKED)' || echo '(logins enabled)'`\n\n**Current sessions:**\n7. Who is logged in and on what TTY? `who`\n8. Recent login history across all paths: `last -n 15`\n\n**Summary:** In 3 sentences - can root log in directly anywhere? Is su restricted? Any path you'd close?",
+    "command_hint": "grep -iE 'pam_wheel' /etc/pam.d/su && getent group wheel sudo 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/pam.d/su",
+        "purpose": "PAM stack controlling the su command",
+        "security_significance": "pam_wheel here restricts who can su to root - a key non-SSH privilege control",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/securetty",
+        "purpose": "Terminals where root may log in directly (often absent on modern distros)",
+        "security_significance": "Empty/absent + PermitRootLogin no pushes root access through accountable sudo/su",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/security/access.conf",
+        "purpose": "pam_access allow/deny rules by user, group, and origin",
+        "security_significance": "Fine-grained 'who logs in from where' control - powerful, easy to misconfigure",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/nologin",
+        "purpose": "If present, blocks all non-root logins",
+        "security_significance": "Maintenance lockout - and something to check for during incidents",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "SSH hardening alone leaves su and console paths open if not also reviewed",
+      "Without pam_wheel, anyone knowing the root password can su to root",
+      "Direct root login (console or SSH) bypasses the accountability sudo/su provide",
+      "access.conf can lock logins to specific origins - or lock you out if misconfigured",
+      "A forgotten /etc/nologin file silently blocks all non-root logins"
+    ],
+    "common_mistakes": [
+      "Reviewing SSH thoroughly but never checking su or console access",
+      "Assuming securetty exists - many modern distros dropped it",
+      "Not cross-checking: PermitRootLogin AND su restriction AND console access together",
+      "Forgetting /etc/nologin exists when troubleshooting 'nobody can log in'",
+      "Skipping the summary's key question: can root log in directly anywhere?"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 5.6: Ensure access to the su command is restricted",
+      "CIS Benchmark 5.5: Restrict root login to system console",
+      "NIST 800-53 AC-6: Least Privilege",
+      "DISA STIG: direct root login restrictions"
+    ],
+    "verification_command": "getent group wheel sudo 2>/dev/null",
+    "expected_output": "wheel and/or sudo group membership - the set of users who could su to root if pam_wheel is enabled",
+    "hints": [
+      "An access audit must cover SSH, su, AND console - not just SSH",
+      "Modern hardening: PermitRootLogin no + pam_wheel restricting su + no direct console root",
+      "securetty being absent is normal on modern distros - verify via sshd_config and su instead",
+      "Check for /etc/nologin whenever logins mysteriously fail"
+    ],
+    "next_steps": [
+      "Task 070: Linux capabilities review",
+      "Task 080: Full user account audit",
+      "Task 081: Phase 3 - Network Security begins"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "short_review",
+    "prerequisites": ["iam_059", "iam_067"],
+    "wsl_compatible": true,
+    "wsl_notes": "su/PAM config and login.defs are readable in WSL. /etc/securetty is commonly absent (normal). Reading and auditing works fine; avoid enabling pam_wheel or access.conf rules in WSL without a fallback."
+  },
+  {
+    "task_id": "iam_070",
+    "concept_id": "linux_capabilities",
+    "phase": 2,
+    "domain": "Identity & Access Control",
+    "sequence_number": 70,
+    "title": "Short Review: Capabilities and the Privilege Model",
+    "what": "Review Linux capabilities by auditing the system for capability-bearing files and SUID binaries together, and reasoning about which represent least-privilege done right versus unnecessary risk.",
+    "why": "Capabilities and SUID are two halves of the same question: 'what holds elevated power, and does it need to?' Reviewing them together, shortly after first exposure, builds the integrated privilege-audit instinct that modern security work - especially container security - depends on.",
+    "when": "Privilege escalation audits. Container image hardening. Reducing a system's elevated-power footprint. Investigating how an attacker might escalate. Building minimal, hardened baselines.",
+    "core_principle": "Audit All Elevated Power - SUID and file capabilities are both grants of elevated power. A complete privilege audit enumerates and justifies every one.",
+    "career_relevance": {
+      "cloud_security": "Container security is capability management - dropping ALL and adding only what's needed. Auditing caps + SUID is core cloud-native work.",
+      "security_engineer": "Modern privilege-escalation hunting checks both SUID binaries and getcap output - this combined audit is the expected skill.",
+      "devsecops": "Minimizing SUID and capabilities in images, and codifying K8s securityContext capability drops, is everyday DevSecOps."
+    },
+    "instruction": "Audit all elevated-power files on the system:\n\n**Capability-bearing files:**\n1. Find them: `getcap -r / 2>/dev/null`\n2. For each result, ask: what ONE power does it hold, and does the binary plausibly need it?\n3. Inspect a known example: `getcap $(which ping) 2>/dev/null; ls -l $(which ping)` (modern: cap_net_raw, no SUID = least-privilege done right)\n\n**SUID / SGID binaries:**\n4. SUID: `find / -perm -4000 -type f 2>/dev/null`\n5. SGID: `find / -perm -2000 -type f 2>/dev/null`\n6. For each SUID-root binary, ask: is this expected (passwd, sudo, mount...) or unexpected (a shell, an interpreter, something in /tmp or a home dir)?\n\n**Compare and reason:**\n7. Which capability-based binaries could be SUID-root instead - and are safer for being capability-scoped?\n8. Any SUID-root binary that could be reduced to a single capability instead?\n9. Anything in an unusual location (/tmp, /home, /dev/shm) with SUID or caps = immediate red flag\n\n**Your process's own powers:** `grep -i cap /proc/self/status`\n\n**Summary:** In 3-4 sentences - how many elevated-power files exist, are any unexpected, and which one would you investigate or reduce first?",
+    "command_hint": "getcap -r / 2>/dev/null; find / -perm -4000 -type f 2>/dev/null | head -15",
+    "filesystem_paths": [
+      {
+        "path": "/usr/bin/ping",
+        "purpose": "Reference example - modern systems use CAP_NET_RAW instead of SUID root",
+        "security_significance": "The textbook contrast: one scoped capability vs all of root via SUID",
+        "is_critical": true
+      },
+      {
+        "path": "/proc/self/status",
+        "purpose": "Shows the current process's capability sets",
+        "security_significance": "How to inspect what elevated powers a running process actually holds",
+        "is_critical": true
+      },
+      {
+        "path": "/tmp",
+        "purpose": "A location where SUID or capability-bearing files should NEVER legitimately appear",
+        "security_significance": "SUID-root or capability files in /tmp, /home, or /dev/shm are strong compromise indicators",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A capability-scoped binary fails 'smaller' than a SUID-root one - a bug exposes one power, not all of root",
+      "CAP_SYS_ADMIN is so broad it's effectively root - treat it like a SUID-root grant",
+      "A complete privilege audit must run BOTH find -perm -4000 AND getcap -r /",
+      "SUID or capability files outside system directories (/tmp, /home, /dev/shm) are almost always malicious",
+      "Maintaining a baseline of expected SUID/capability files makes new ones immediately visible"
+    ],
+    "common_mistakes": [
+      "Auditing SUID binaries but forgetting getcap entirely (half the picture)",
+      "Not questioning WHY each binary holds its power - just listing, not reasoning",
+      "Treating CAP_SYS_ADMIN as 'just another capability' rather than near-root",
+      "Missing elevated-power files in unusual locations because the search was scoped too narrowly",
+      "No baseline to compare against, so new SUID/cap files go unnoticed"
+    ],
+    "industry_standards": [
+      "CIS Benchmark 6.1.13 / 6.1.14: Audit SUID and SGID executables",
+      "CIS Benchmark: Audit of files with capabilities",
+      "NIST 800-53 AC-6: Least Privilege",
+      "capabilities(7); Kubernetes Pod Security Standards (capability restrictions)"
+    ],
+    "verification_command": "find / -perm -4000 -type f 2>/dev/null | wc -l",
+    "expected_output": "Count of SUID binaries system-wide - cross-reference each against an 'expected' baseline",
+    "hints": [
+      "A complete privilege audit = find -perm -4000 (SUID) AND getcap -r / (capabilities)",
+      "For every result, ask 'what power, and is it needed?' - reasoning is the skill, not listing",
+      "ping with cap_net_raw and no SUID is least-privilege done right - use it as your mental benchmark",
+      "Anything elevated in /tmp, /home, or /dev/shm = investigate immediately"
+    ],
+    "next_steps": [
+      "🎯 Phase 2 nearing completion - the privilege model is now reviewed end-to-end",
+      "Task 080: Full user account audit (Phase 2 capstone approaches)",
+      "Task 155: Privilege escalation hunting (SUID + capabilities + sudo combined)"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 14,
+    "exposure_type": "short_review",
+    "prerequisites": ["iam_047", "iam_060"],
+    "wsl_compatible": true,
+    "wsl_notes": "Both getcap -r / and find -perm -4000 work in WSL2 (real Linux kernel). libcap2-bin may need installing for getcap. The SUID/capability set will be smaller than a full server, but the combined-audit methodology transfers directly."
+  }
+]

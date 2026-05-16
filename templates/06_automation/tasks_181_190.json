@@ -1,0 +1,617 @@
+[
+  {
+    "task_id": "auto_181",
+    "concept_id": "bash_scripting",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 181,
+    "title": "Long Review: Automation in Depth",
+    "what": "A comprehensive, well-spaced review of the entire Phase 6 automation toolkit — safe scripting, automated checks, log parsing, cron scheduling, FIM, user monitoring, network monitoring, and pipeline orchestration — synthesised into a complete automation assessment.",
+    "why": "Automation was built component by component. Reviewing it holistically, well-spaced from first building it, confirms you can reason about the whole system — its coverage, its gaps, its operational requirements, and how to extend it. This is the skill that separates someone who can write scripts from someone who can design a security automation programme.",
+    "when": "Automation programme design reviews. Pre-capstone consolidation. Interview discussions about security automation architecture. Assessing whether existing automation provides adequate coverage.",
+    "core_principle": "Automation Programmes, Not Automation Scripts — A collection of scripts is a toolkit. A designed, orchestrated, scheduled, and monitored set of scripts is a programme. Think at programme level.",
+    "career_relevance": {
+      "cloud_security": "Cloud security automation programmes (CSPM, CWPP, custom orchestration) are designed at exactly this level of abstraction.",
+      "security_engineer": "Designing and assessing security automation is increasingly a core engineering responsibility.",
+      "devsecops": "The DevSecOps pipeline IS the security automation programme — understanding this level of architecture is the job."
+    },
+    "instruction": "Complete automation programme assessment:\n\n**Component inventory:**\n1. What does each Phase 6 script detect? Map each to the MITRE ATT&CK technique it covers:\n   - Hardening check → configuration drift, missing controls\n   - Log parser → T1110 Brute Force, T1078 Valid Accounts (failures+success)\n   - FIM → T1554 Compromise Host Software Binary, T1565 Data Manipulation\n   - User monitor → T1136 Create Account, T1098 Account Manipulation\n   - Network monitor → T1043/T1571 Non-Standard Port, T1071 Application Layer Protocol\n\n**Scheduling assessment:**\n2. What is the optimal schedule for each component? `echo 'FIM: every 6h | Hardening: daily | Logs: every 15min | User/Network: daily'`\n3. What is the maximum attack dwell time with daily checks? (up to 24 hours before detection)\n4. How would you reduce the dwell time? (more frequent scheduling, real-time alerting via auditd/inotify)\n\n**Reliability review:**\n5. What happens if a component script fails silently? (set -euo pipefail catches this; orchestrator collects exit codes)\n6. Are automation logs protected? `ls -la /var/log/ | grep -i security || echo 'create /var/log/security-automation/ with chmod 700'`\n7. Can an attacker modify the scripts? `stat -c '%a %n' /tmp/sec_daily.sh 2>/dev/null || echo 'scripts should be chmod 700 root-owned'`\n\n**Gap analysis:**\n8. What does this automation NOT detect? (memory-only malware, sub-interval attacks, legitimate-path abuse, zero-days)\n9. What single addition would most improve coverage? (real-time alerting on auditd events — closes the dwell-time gap for identity changes)\n\n**Synthesise (6 sentences):** Coverage map, scheduling strategy, reliability posture, top coverage gap, one concrete addition that would close the most important gap, and your overall confidence rating in the automation programme.",
+    "command_hint": "echo 'Automation coverage: config drift + brute force + FIM + identity changes + network changes' && echo 'Top gap: dwell time between scheduled runs'",
+    "filesystem_paths": [
+      {
+        "path": "/var/log/",
+        "purpose": "Where automation output should be centralised and retained",
+        "security_significance": "Automation that does not log is unauditable — the automation itself needs an audit trail",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Scheduled check interval = maximum attack dwell time before automated detection",
+      "Silent failures in automation create false confidence — set -euo pipefail and exit codes prevent this",
+      "Automation scripts that are world-writable can be subverted to always report PASS",
+      "Coverage gaps (what the automation does not catch) are as important to document as what it does catch"
+    ],
+    "common_mistakes": [
+      "Treating coverage analysis as 'what scripts do I have' rather than 'what attack techniques do they detect'",
+      "Not accounting for the dwell time created by the check interval",
+      "Not protecting the automation scripts and their logs from modification",
+      "Skipping the gap analysis — the gaps are the most important part of the review"
+    ],
+    "industry_standards": [
+      "NIST 800-53 CA-7: Continuous Monitoring",
+      "MITRE ATT&CK: Detection coverage mapping",
+      "CIS Controls v8: Security Operations — automated detection",
+      "SOAR: Security Orchestration, Automation and Response"
+    ],
+    "verification_command": "echo 'Programme assessment: coverage map + scheduling + reliability + gaps + improvements'",
+    "expected_output": "The assessment framework — the mental model for evaluating any security automation programme",
+    "hints": [
+      "Map each script to MITRE ATT&CK techniques — that turns script inventory into coverage analysis",
+      "Dwell time = check interval — reducing it requires more frequent scheduling or real-time hooks",
+      "The top gap is almost always: attacks faster than the check interval, or memory-only malware",
+      "One concrete improvement beats a list of theoretical improvements"
+    ],
+    "next_steps": [
+      "Task 182: Text processing with sed and awk for security",
+      "Task 183: Security API interactions with curl",
+      "Task 189: Phase 6 capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "long_review",
+    "prerequisites": ["auto_175", "auto_179", "auto_180"],
+    "wsl_compatible": true,
+    "wsl_notes": "This review is conceptual — fully applicable in WSL2. The programme-level thinking transfers to any environment."
+  },
+  {
+    "task_id": "auto_182",
+    "concept_id": "text_processing",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 182,
+    "title": "sed and awk for Security Data Processing",
+    "what": "Use sed and awk to process security data: extract fields from structured logs, transform data between formats, filter and summarise, and build reusable one-liners for security analysis.",
+    "why": "grep finds patterns; sed transforms text; awk extracts and aggregates structured data. Together they handle 90% of log-analysis and data-processing tasks that security work requires. Fluency with these three tools means you can answer security questions from raw data without needing a database or SIEM.",
+    "when": "Log analysis without a SIEM. Extracting fields from structured logs. Transforming data between formats. Building quick analysis pipelines during investigations. Any time raw text data needs to become structured insight.",
+    "core_principle": "Text Is Data — Linux logs and configuration files are structured text. sed and awk are the query engines for that data. Fluency with them makes any text-based data answerable.",
+    "career_relevance": {
+      "cloud_security": "Cloud log processing (CloudWatch Logs Insights, jq for JSON, AWS CLI output processing) uses the same data-extraction thinking.",
+      "security_engineer": "awk and sed fluency is a differentiator — they are everywhere and most people use only grep.",
+      "devsecops": "Pipeline log processing, configuration file manipulation, and report generation all rely on these tools."
+    },
+    "instruction": "Practice sed and awk for security:\n\n**awk for field extraction and aggregation:**\n1. Extract usernames and their shells: `awk -F: '{print $1, $7}' /etc/passwd | head -10`\n2. Find users with login shells: `awk -F: '$7 ~ /bash|sh|zsh/ {print $1}' /etc/passwd`\n3. Count processes by user: `ps aux | awk 'NR>1 {print $1}' | sort | uniq -c | sort -rn | head -5`\n4. Sum file sizes by owner: `ls -la /etc | awk 'NR>1 {size[$3]+=$5} END {for(u in size) print size[u], u}' | sort -rn | head -5`\n5. Extract IPs from auth.log: `sudo awk '/Failed/{for(i=1;i<=NF;i++) if($i==\"from\") print $(i+1)}' /var/log/auth.log 2>/dev/null | sort | uniq -c | sort -rn | head -5`\n\n**sed for transformation:**\n6. Remove comment lines from a config: `sed '/^#/d; /^$/d' /etc/ssh/sshd_config | head -10`\n7. Extract a specific field inline: `sed -n 's/.*from \\([0-9.]*\\).*/\\1/p' /var/log/auth.log 2>/dev/null | sort | uniq -c | sort -rn | head -5`\n8. Mask sensitive data in output (useful for sharing logs): `echo 'user=alice password=secret123 token=abc' | sed 's/password=[^ ]*/password=REDACTED/g; s/token=[^ ]*/token=REDACTED/g'`\n\n**Combined pipeline:**\n9. Failed login summary: `sudo awk '/Failed password/{ip=$NF} /Failed/{print ip}' /var/log/auth.log 2>/dev/null | sort | uniq -c | sort -rn | head -5`",
+    "command_hint": "awk -F: '$7 ~ /bash|sh/ {print $1}' /etc/passwd && ps aux | awk 'NR>1{print $1}' | sort | uniq -c | sort -rn | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "Structured colon-delimited data — ideal awk practice target",
+        "security_significance": "Field extraction with awk reveals security-relevant account attributes efficiently",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Masking sensitive data with sed before sharing logs prevents credential leaks in reports",
+      "awk aggregations (sum, count by field) turn raw log volume into actionable counts",
+      "sed -n with p flag is the precise field-extraction pattern — less noise than grep",
+      "These tools process data in memory without temp files — no sensitive data left on disk"
+    ],
+    "common_mistakes": [
+      "Using NR>1 only in awk (to skip headers) — easy to forget on files without headers",
+      "Forgetting awk's -F flag to set the field delimiter for structured files",
+      "Not quoting awk programs — shell expansion can corrupt the awk script",
+      "Using sed when awk would be cleaner, or awk when grep would suffice"
+    ],
+    "industry_standards": [
+      "POSIX: awk and sed are standard Unix tools",
+      "NIST 800-92: Log analysis methodology",
+      "SANS log analysis: awk/sed patterns for security investigations"
+    ],
+    "verification_command": "awk -F: 'END{print NR\" users in passwd\"}' /etc/passwd",
+    "expected_output": "Count of lines in /etc/passwd — confirming awk field-splitting works",
+    "hints": [
+      "awk -F: sets the field delimiter; $1=first field, $NF=last field, NF=field count",
+      "awk END{} block runs after all input — ideal for summaries and totals",
+      "sed -n suppresses default output; p prints only matched lines — precise extraction",
+      "Masking with sed before sharing: sed 's/password=[^ ]*/password=REDACTED/g'"
+    ],
+    "next_steps": [
+      "Task 183: Security API interactions with curl",
+      "Task 184: Short review — advanced scripting",
+      "Task 189: Phase 6 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["auto_171", "foundation_031"],
+    "wsl_compatible": true,
+    "wsl_notes": "sed and awk work identically in WSL2. All commands are fully practisable."
+  },
+  {
+    "task_id": "auto_183",
+    "concept_id": "api_interactions",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 183,
+    "title": "Security API Interactions with curl",
+    "what": "Use curl to interact with security-relevant APIs: check CVE databases, query threat intelligence feeds, interact with a local service API, and process JSON responses with jq.",
+    "why": "Modern security tooling is API-driven. Vulnerability data, threat intelligence, and cloud security services all expose APIs. The ability to query them from the command line and in scripts is what makes these services usable in automation — without waiting for a GUI.",
+    "when": "Automating CVE lookups for installed packages. Integrating threat intelligence into monitoring scripts. Querying cloud security APIs. Any time a security service needs to be queried programmatically.",
+    "core_principle": "APIs Are the Data Layer — Security intelligence lives in APIs. Scripted API access puts that intelligence into automation pipelines.",
+    "career_relevance": {
+      "cloud_security": "Cloud security is API-driven (AWS CLI, Azure CLI, GCP CLI are all API wrappers). curl and jq fluency is foundational.",
+      "security_engineer": "Querying security APIs (VirusTotal, Shodan, NVD) programmatically is a real investigation skill.",
+      "devsecops": "Pipeline security checks that query APIs (dependency vulnerability scanning, IP reputation) are standard practice."
+    },
+    "instruction": "Practice security API interactions:\n\n**curl basics:**\n1. Check connectivity and see response headers: `curl -sI https://httpbin.org/get | head -10`\n2. GET request with output: `curl -s https://httpbin.org/get | head -20`\n3. Quiet mode with error handling: `curl -sf https://httpbin.org/get > /dev/null && echo 'OK' || echo 'FAILED'`\n\n**JSON processing with jq (install if needed):**\n4. Install jq: `which jq || sudo apt install -y jq 2>/dev/null`\n5. Parse JSON response: `curl -s https://httpbin.org/get | jq '.headers'`\n6. Extract a specific field: `curl -s https://httpbin.org/get | jq -r '.headers.Host'`\n\n**Security-relevant API example — NVD CVE lookup:**\n7. Query the National Vulnerability Database for a CVE: `curl -s 'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2021-44228' | jq '.vulnerabilities[0].cve.id, .vulnerabilities[0].cve.descriptions[0].value' 2>/dev/null | head -5`\n\n**Scripted CVE check:**\n8. Check current kernel CVE status (conceptual): `KERNEL=$(uname -r) && echo \"Kernel: $KERNEL\" && echo \"Search NVD: https://nvd.nist.gov/vuln/search/results?query=linux+kernel+$KERNEL\"`\n\n**Rate limiting awareness:**\n9. Understand: security APIs often have rate limits — always add `sleep 1` between requests in loops and check for 429 responses",
+    "command_hint": "curl -sf https://httpbin.org/get | jq '.url' 2>/dev/null || echo 'install jq: apt install jq'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssl/certs/ca-certificates.crt",
+        "purpose": "The CA bundle curl uses to verify HTTPS responses",
+        "security_significance": "curl -k disables certificate verification — never use in production scripts",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Never use curl -k (insecure) in production scripts — it disables TLS verification and allows MITM",
+      "API keys in scripts must not be hardcoded — use environment variables or a secrets manager",
+      "Always validate the response before processing — a malformed API response can inject data into your script",
+      "Rate limiting exists for a reason — respect it or your IP gets blocked from the security API you need"
+    ],
+    "common_mistakes": [
+      "Using curl -k to 'fix' TLS errors instead of fixing the certificate issue",
+      "Hardcoding API keys in scripts that get committed to git",
+      "Not checking HTTP status codes before processing the response body",
+      "Not handling API rate limits — a tight loop can exhaust your quota"
+    ],
+    "industry_standards": [
+      "NIST NVD API: https://nvd.nist.gov/developers/vulnerabilities",
+      "OWASP API Security Top 10: relevant when building APIs, also when consuming them",
+      "NIST 800-53 RA-5: Vulnerability Monitoring and Scanning"
+    ],
+    "verification_command": "curl -sf https://httpbin.org/status/200 && echo 'curl + HTTPS working' || echo 'check internet connectivity'",
+    "expected_output": "curl + HTTPS working (confirming curl can make authenticated HTTPS requests)",
+    "hints": [
+      "curl -s (silent), -f (fail on HTTP errors), -S (show errors despite -s) — use -sfS together",
+      "jq '.' pretty-prints JSON; jq '.field' extracts a field; jq -r outputs raw strings",
+      "Always check HTTP status: curl -w '%{http_code}' -o /dev/null -s URL",
+      "API keys go in environment variables: AUTH=\"$API_KEY\" not hardcoded in the script"
+    ],
+    "next_steps": [
+      "Task 184: Short review — advanced scripting",
+      "Task 185: Medium review — full automation toolkit",
+      "Task 189: Phase 6 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["auto_171", "netsec_086"],
+    "wsl_compatible": true,
+    "wsl_notes": "curl and jq work fully in WSL2. Internet-facing API calls work normally. jq may need installing: sudo apt install jq."
+  },
+  {
+    "task_id": "auto_184",
+    "concept_id": "bash_scripting",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 184,
+    "title": "Short Review: Advanced Scripting",
+    "what": "A focused review of Phase 6's advanced scripting topics — the automation pipeline, sed/awk data processing, and API interactions — confirming the full scripting toolkit before the capstone.",
+    "why": "Three advanced topics were built quickly; this review ensures they are solidly understood before the capstone demands their integrated use. Gaps in awk syntax or API patterns show up as bugs in security automation.",
+    "when": "Pre-capstone advanced scripting check. Before any interview involving scripting or automation. Before extending the automation pipeline.",
+    "core_principle": "Confirm the Advanced Before Integrating It — The advanced topics are the differentiators. Confirm them before the capstone.",
+    "career_relevance": {
+      "cloud_security": "Advanced scripting fluency separates candidates who can build cloud automation from those who can only use it.",
+      "security_engineer": "awk, sed, and API scripting are daily tools. Fluency is expected.",
+      "devsecops": "These tools appear constantly in pipeline scripts. Confident recall matters."
+    },
+    "instruction": "Advanced scripting quick check — answer then verify:\n\n1. Q: awk command to count processes per user from ps aux output?\n   `ps aux | awk 'NR>1 {print $1}' | sort | uniq -c | sort -rn | head -5`\n   Verify: run it.\n\n2. Q: sed command to remove comment and blank lines from a config file?\n   `sed '/^#/d; /^$/d' /etc/ssh/sshd_config | head -5`\n   Verify: run it.\n\n3. Q: sed command to redact passwords from a log before sharing?\n   `echo 'user=alice password=s3cr3t' | sed 's/password=[^ ]*/password=REDACTED/g'`\n   Verify: run it.\n\n4. Q: Why must orchestrator scripts use set -uo not set -euo?\n   (set -e would stop on the first failing component; the orchestrator must collect ALL results)\n\n5. Q: curl flags for safe scripted API calls? (-s silent, -f fail on HTTP errors, -S show errors)\n   Verify: `curl -sfS https://httpbin.org/get -o /dev/null && echo 'OK'`\n\n6. Q: How do you extract a JSON field with jq?\n   `curl -s https://httpbin.org/get | jq '.url'`\n   Verify: run it (or `echo '{\"key\":\"value\"}' | jq '.key'`)\n\n7. Q: Where should API keys go in a script? (environment variable, not hardcoded)\n\nSelf-score: 7 questions; under 5 confident — revisit those tasks before the capstone.",
+    "command_hint": "ps aux | awk 'NR>1{print $1}' | sort | uniq -c | sort -rn | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "sed practice target — removing comments to see effective config",
+        "security_significance": "sed '/^#/d; /^$/d' is the fastest way to see effective config without noise",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Orchestrator set -uo (not -e) is a safety design — all checks run, all results collected",
+      "curl -k is never acceptable in production — disables TLS verification completely",
+      "API keys in scripts that are world-readable or committed to git = credential exposure"
+    ],
+    "common_mistakes": [
+      "awk field indexing off by one — $1 is the first field, not $0 (which is the whole line)",
+      "Using set -e in orchestrators — stops on first failure, misses all subsequent checks",
+      "Hardcoding API credentials 'just for now' — now becomes permanent"
+    ],
+    "industry_standards": [
+      "Google Shell Style Guide: awk/sed usage patterns",
+      "OWASP: Secrets management in scripts and pipelines"
+    ],
+    "verification_command": "echo '{\"status\":\"ok\"}' | jq -r '.status'",
+    "expected_output": "ok — confirming jq is installed and JSON extraction works",
+    "hints": [
+      "awk NR>1 skips the first line (header); awk -F: sets delimiter; END{} runs after all input",
+      "sed '/^#/d; /^$/d' is the config-cleaning one-liner — memorise it",
+      "set -uo for orchestrators; set -euo for components — different safety models",
+      "Under 5/7 confident — one or two tasks to re-read now"
+    ],
+    "next_steps": [
+      "Task 185: Medium review — full automation toolkit",
+      "Task 186: Security reporting and documentation",
+      "Task 189: Phase 6 capstone"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["auto_180", "auto_181", "auto_182", "auto_183"],
+    "wsl_compatible": true,
+    "wsl_notes": "All scripting checks work fully in WSL2."
+  },
+  {
+    "task_id": "auto_185",
+    "concept_id": "automated_security_checks",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 185,
+    "title": "Medium Review: Full Automation Toolkit",
+    "what": "Review the complete Phase 6 automation toolkit as one integrated system — confirming both the individual components and how they fit together as a security automation programme.",
+    "why": "The long review assessed the programme at high level; this medium review confirms the tactical detail — script syntax, component interfaces, scheduling, and gap awareness — before the capstone demands full integration.",
+    "when": "Final pre-capstone automation check. Pre-interview scripting review. Before extending the automation programme with new components.",
+    "core_principle": "Detail and Design — The long review confirmed design-level understanding; this review confirms detail-level execution. Both are needed for the capstone.",
+    "career_relevance": {
+      "cloud_security": "Cloud automation interviews test both design (programme architecture) and detail (specific syntax and patterns).",
+      "security_engineer": "Security engineers must be fluent at both levels — design and implementation.",
+      "devsecops": "Pipeline automation requires both architectural thinking and correct syntax."
+    },
+    "instruction": "Full toolkit review — run each check, confirm the result:\n\n**Safety:**\n1. `bash -c 'set -euo pipefail && echo safety ok'`\n\n**Automated check pattern:**\n2. `echo 'CRIT=0; HIGH=0; [ $(awk -F: \"\\$3==0{c++}END{print c}\" /etc/passwd) -eq 1 ] || ((CRIT++)); echo \"CRIT=$CRIT\"'`\n\n**Log analysis:**\n3. `sudo grep -c 'Failed\\|Invalid' /var/log/auth.log 2>/dev/null || echo 0`\n4. `comm --help 2>/dev/null | head -2 || echo 'comm finds common lines between sorted files'`\n\n**FIM:**\n5. `sha256sum /etc/passwd | awk '{print length($1), \"chars — always 64 for SHA-256\"}'`\n\n**User monitoring:**\n6. `awk -F: '$3>=1000 && $3!=65534 {print $1}' /etc/passwd | wc -l`\n7. `last -n 5 | head -5`\n\n**Network monitoring:**\n8. `ss -tln | tail -n +2 | wc -l`\n\n**Text processing:**\n9. `sed '/^#/d; /^$/d' /etc/ssh/sshd_config | wc -l`\n10. `awk -F: 'END{print NR\" accounts\"}' /etc/passwd`\n\n**API/curl:**\n11. `curl -sfS https://httpbin.org/status/200 -o /dev/null && echo 'API access OK' || echo 'no internet or curl issue'`\n\n**Scheduling:**\n12. `systemctl list-timers --all 2>/dev/null | wc -l || echo 'recall: systemd timers are cron replacement'`\n\n**Synthesise (3 sentences):** Which component is most production-ready in your current scripts, which needs the most work, and what is the one thing you would add before deploying this as a real daily security programme?",
+    "command_hint": "bash -c 'set -euo pipefail && echo safety ok' && sha256sum /etc/passwd | awk '{print length($1)}'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "Text processing verification — sed comment removal",
+        "security_significance": "sed '/^#/d; /^$/d' reveals the effective config quickly",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Each component should exit non-zero on findings — the orchestrator collects these",
+      "The check interval determines the dwell time — production needs more frequent checks or real-time hooks",
+      "Scripts not owned by root or world-writable undermine the whole automation programme"
+    ],
+    "common_mistakes": [
+      "Confirming each component individually without thinking about how they integrate",
+      "Not writing the synthesis — the assessment of the programme is the deliverable"
+    ],
+    "industry_standards": [
+      "NIST 800-53 CA-7: Continuous Monitoring",
+      "CIS Controls v8: Security automation"
+    ],
+    "verification_command": "bash -c 'set -euo pipefail && echo ok'",
+    "expected_output": "ok — the fundamental safety check passes",
+    "hints": [
+      "If any check in the list surprises you — that is the task to re-read",
+      "Production-ready = correct exit codes, protected scripts, scheduled, output logged",
+      "The one addition: route non-zero exits to an alert channel (email, Slack, PagerDuty)"
+    ],
+    "next_steps": [
+      "Task 186: Security reporting and documentation",
+      "Task 187: Short review — Phase 6 final check",
+      "Task 189: Phase 6 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "medium_review",
+    "prerequisites": ["auto_181", "auto_182", "auto_183", "auto_184"],
+    "wsl_compatible": true,
+    "wsl_notes": "All checks work in WSL2. Some (auth.log, sshd -T, systemd timers) may vary — note differences rather than treating them as failures."
+  },
+  {
+    "task_id": "auto_186",
+    "concept_id": "bash_scripting",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 186,
+    "title": "Security Reporting and Documentation",
+    "what": "Generate structured security reports from script output: format findings into a professional report structure, produce both human-readable and machine-parseable output, and understand the value of consistent report formats.",
+    "why": "Security findings that cannot be communicated clearly have limited impact. Automation that produces unstructured output is automation that nobody reads. Structured reporting converts technical findings into actionable intelligence for managers, auditors, and compliance reviewers.",
+    "when": "After any automated assessment. Producing compliance evidence. Communicating findings to non-technical stakeholders. Building audit trails. Any time technical findings must be communicated beyond the security team.",
+    "core_principle": "Findings Without Communication Are Not Findings — A vulnerability found and not reported is a vulnerability not fixed. Clear, structured reporting is half the security work.",
+    "career_relevance": {
+      "cloud_security": "Cloud security reports (Security Hub findings, compliance reports) are structured exactly this way — executive summary, findings, recommendations.",
+      "security_engineer": "Report writing is a core deliverable. Well-structured reports drive remediation; poorly-structured ones do not.",
+      "devsecops": "Automated pipeline reports that gate deployment decisions need exactly this structure — pass/fail with actionable detail."
+    },
+    "instruction": "Build a security reporting script:\n```\ncat > /tmp/sec_report.sh << 'SCRIPT'\n#!/bin/bash\nset -euo pipefail\n\nDATE=$(date '+%Y-%m-%d')\nHOST=$(hostname)\nREPORT=\"/tmp/security_report_${HOST}_${DATE}.txt\"\n\ncat > \"$REPORT\" << HEADER\n================================\nSECURITY ASSESSMENT REPORT\nHost:    $HOST\nDate:    $DATE\nTool:    Automated Daily Check\n================================\n\nEXECUTIVE SUMMARY\nThis report summarises the automated security posture check\nfor $HOST on $DATE.\n\nHEADER\n\nCRIT=0; HIGH=0; MED=0; PASS=0\nfinding() { echo \"[$1] $2\" >> \"$REPORT\"; }\n\necho \"FINDINGS\" >> \"$REPORT\"\necho \"--------\" >> \"$REPORT\"\n\n# Run checks and write findings\n[ \"$(awk -F: '$3==0{c++}END{print c}' /etc/passwd)\" -eq 1 ] \\\n    && { finding PASS \"UID 0: only root\"; ((PASS++)); } \\\n    || { finding CRITICAL \"UID 0: extra accounts found\"; ((CRIT++)); }\n\n[ \"$(sudo awk -F: '$2==\"\"{c++}END{print c+0}' /etc/shadow 2>/dev/null)\" -eq 0 ] \\\n    && { finding PASS \"Passwords: no empty passwords\"; ((PASS++)); } \\\n    || { finding CRITICAL \"Passwords: empty password found\"; ((CRIT++)); }\n\n[ \"$(sysctl -n kernel.randomize_va_space 2>/dev/null)\" = \"2\" ] \\\n    && { finding PASS \"ASLR: fully enabled\"; ((PASS++)); } \\\n    || { finding HIGH \"ASLR: not fully enabled (set to 2)\"; ((HIGH++)); }\n\ngrep -qi 'permitrootlogin no' /etc/ssh/sshd_config \\\n    && { finding PASS \"SSH: root login disabled\"; ((PASS++)); } \\\n    || { finding HIGH \"SSH: root login not restricted\"; ((HIGH++)); }\n\n# Summary section\ncat >> \"$REPORT\" << FOOTER\n\nSUMMARY\n-------\nCritical: $CRIT\nHigh:     $HIGH\nMedium:   $MED\nPass:     $PASS\n\nRISK RATING: $([ $CRIT -gt 0 ] && echo CRITICAL || ([ $HIGH -gt 0 ] && echo HIGH || echo ACCEPTABLE))\n\nRECOMMENDATIONS\n---------------\n$([ $CRIT -gt 0 ] && echo '- Address all CRITICAL findings immediately')\n$([ $HIGH -gt 0 ] && echo '- Schedule HIGH finding remediation within 1 week')\n$([ $CRIT -eq 0 ] && [ $HIGH -eq 0 ] && echo '- Continue regular monitoring')\nFOOTER\n\ncat \"$REPORT\"\necho \"\"\necho \"Report saved to: $REPORT\"\nrm \"$REPORT\"\nSCRIPT\nchmod 700 /tmp/sec_report.sh\n```\n2. Run it: `sudo bash /tmp/sec_report.sh`\n3. Note the structure: header → summary → findings → score → recommendations\n4. Cleanup: `rm /tmp/sec_report.sh`",
+    "command_hint": "sudo bash /tmp/sec_report.sh 2>/dev/null || echo 'create the script first'",
+    "filesystem_paths": [
+      {
+        "path": "/tmp/",
+        "purpose": "Temporary report storage during generation",
+        "security_significance": "Reports may contain sensitive findings — deliver and delete, do not leave in /tmp",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Reports containing findings are sensitive — protect them in transit and at rest",
+      "Consistent report formats allow comparison across time — drift is visible",
+      "A risk rating with justification is actionable; a list of commands is not",
+      "Recommendations must be specific and actionable — 'improve security' is not a recommendation"
+    ],
+    "common_mistakes": [
+      "Producing unstructured output that stakeholders cannot act on",
+      "Listing findings without recommendations",
+      "Not including a risk rating — forces the reader to make a judgement without context",
+      "Leaving report files with sensitive findings in /tmp indefinitely"
+    ],
+    "industry_standards": [
+      "Security assessment report structure: executive summary, scope, findings, risk rating, recommendations",
+      "NIST 800-53 CA-2: Security Assessments — findings must be documented",
+      "PCI-DSS: Evidence of security assessment with findings and remediation"
+    ],
+    "verification_command": "sudo bash /tmp/sec_report.sh 2>/dev/null | grep -c 'CRITICAL\\|HIGH\\|PASS' || echo 'create the script first'",
+    "expected_output": "Count of finding lines in the report output",
+    "hints": [
+      "Report structure: header → executive summary → findings → score → risk rating → recommendations",
+      "Risk rating is the most important single line — it drives the response priority",
+      "Specific recommendations (set kernel.randomize_va_space=2) beat vague ones (improve kernel hardening)",
+      "The report IS the deliverable — spend time on its clarity, not just its technical content"
+    ],
+    "next_steps": [
+      "Task 187: Short review — Phase 6 final check",
+      "Task 188: Phase 6 concepts consolidation",
+      "Task 189: Phase 6 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 15,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["auto_172", "auto_180"],
+    "wsl_compatible": true,
+    "wsl_notes": "Report generation works fully in WSL2. The report format and structure transfer directly to any environment."
+  },
+  {
+    "task_id": "auto_187",
+    "concept_id": "bash_scripting",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 187,
+    "title": "Short Review: Phase 6 Final Check",
+    "what": "A final rapid-fire review of all Phase 6 concepts before the capstone — safe scripting, automated checks, log parsing, FIM, user monitoring, network monitoring, orchestration, sed/awk, API calls, and reporting.",
+    "why": "The capstone demands fluent integration of all Phase 6 topics. This final check surfaces any remaining gap while there is still time to address it. Gaps found here cost minutes to fix; gaps found in the capstone cost time and confidence.",
+    "when": "Immediately before the Phase 6 capstone. No other occasion this specific task applies.",
+    "core_principle": "Final Gate — Every concept checked here appears in the capstone. Honest assessment now prevents discovering gaps there.",
+    "career_relevance": {
+      "cloud_security": "Cloud security automation interviews test exactly this breadth. Confident recall signals readiness.",
+      "security_engineer": "Scripting fluency across all these topics is baseline competence. This confirms it.",
+      "devsecops": "Pipeline automation fluency is the job. Confirm it before the capstone."
+    },
+    "instruction": "Final 10-question check — answer then verify:\n\n1. Q: Three bash safety directives and what each does? Verify: `bash -c 'set -euo pipefail && echo ok'`\n2. Q: Exit codes for check scripts? (0=pass, 1=high, 2=critical — enables monitoring integration)\n3. Q: How does FIM detect changes? (sha256sum baseline → compare → alert on diff) Verify: `sha256sum /etc/passwd | awk '{print length($1)}'` (expect 64)\n4. Q: How does user monitoring detect new accounts? (comm -13: lines in current but not previous baseline)\n5. Q: How does network monitoring detect new ports? (comm -13: ports in current ss output not in previous run)\n6. Q: awk command to count lines by the third field of a colon-delimited file? `awk -F: '{count[$3]++} END{for(k in count) print count[k], k}' /etc/passwd | sort -rn | head -5`\n7. Q: sed command to remove comments and blank lines? `sed '/^#/d; /^$/d' filename`\n   Verify: `sed '/^#/d; /^$/d' /etc/ssh/sshd_config | wc -l`\n8. Q: curl flags for safe API calls? (-s silent, -f fail on HTTP error, -S show errors)\n   Verify: `curl -sfS https://httpbin.org/status/200 -o /dev/null && echo ok`\n9. Q: Why use set -uo (not set -euo) in an orchestrator? (to collect ALL component results, not stop on first failure)\n10. Q: Report structure? (header → executive summary → findings → score → risk rating → recommendations)\n\nSelf-score: 10 questions; 9+ confident = proceed to capstone; below 9 = revisit flagged tasks first.",
+    "command_hint": "bash -c 'set -euo pipefail && echo ok' && sha256sum /etc/passwd | awk '{print length($1)}'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/passwd",
+        "purpose": "awk and FIM practice data",
+        "security_significance": "Both tools operate on this file — a concrete, always-available verification target",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "set -euo pipefail prevents silent failures — the single most important scripting safety discipline",
+      "comm -13 is the state-change detection pattern — used in both user and network monitoring",
+      "Exit codes 0/1/2 are the monitoring integration interface — without them, automation is disconnected from alerting"
+    ],
+    "common_mistakes": [
+      "Self-scoring too generously — be strict",
+      "Answering 'roughly right' instead of precisely right — the capstone needs precision",
+      "Under 9/10 and continuing anyway"
+    ],
+    "industry_standards": [
+      "All Phase 6 patterns — safe scripting, state-change detection, exit codes, report structure"
+    ],
+    "verification_command": "bash -c 'set -euo pipefail && echo \"ready for capstone\"'",
+    "expected_output": "ready for capstone — at 9+/10 confident",
+    "hints": [
+      "9+/10 = proceed immediately to the capstone",
+      "comm -13 A B finds lines in B but not A — the new-since-last-run pattern",
+      "set -uo for orchestrators, set -euo for components — different roles, different safety models",
+      "Report structure: header, summary, findings, score, risk rating, recommendations"
+    ],
+    "next_steps": [
+      "Task 188: Phase 6 concepts consolidation",
+      "Task 189: Phase 6 capstone"
+    ],
+    "difficulty": 2,
+    "time_goal_minutes": 11,
+    "exposure_type": "short_review",
+    "prerequisites": ["auto_184", "auto_185", "auto_186"],
+    "wsl_compatible": true,
+    "wsl_notes": "All verification commands work in WSL2."
+  },
+  {
+    "task_id": "auto_188",
+    "concept_id": "automated_security_checks",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 188,
+    "title": "Phase 6 Concepts Consolidation",
+    "what": "A final consolidation exercise: write one new security check from scratch — choose a hardening finding from Phase 5 that is not yet covered by the existing scripts, script the check and remediation, add it to the pipeline, and verify it works.",
+    "why": "The capstone will ask you to extend and apply. Doing it once now — adding a new check to an existing automation framework — confirms you can create, not just recall. This is the difference between knowing automation and being able to do automation.",
+    "when": "Immediately before the capstone. When extending the security automation programme. When a new compliance requirement needs to be checked automatically.",
+    "core_principle": "Apply, Don't Just Recall — Security automation fluency means being able to build new checks, not just run existing ones. Create before you demonstrate.",
+    "career_relevance": {
+      "cloud_security": "Cloud security automation work is constantly adding new checks as the environment and threat landscape evolve.",
+      "security_engineer": "Writing new detection logic on demand is a core skill. This task confirms you can do it.",
+      "devsecops": "Pipeline security checks evolve with the codebase. Building new ones quickly is the DevSecOps expectation."
+    },
+    "instruction": "Build one new security check from scratch:\n\n**Choose a Phase 5 finding not yet in the daily check script — pick one:**\n- Option A: Check that auditd is running and has at least one identity-watch rule\n- Option B: Check that AppArmor is in enforce mode (not complain mode)\n- Option C: Check that no compiler tools are installed on this system\n- Option D: Check that the system clock is NTP-synchronised\n\n**Build it (using Option A as the worked example — choose your own):**\n```\ncat > /tmp/new_check.sh << 'SCRIPT'\n#!/bin/bash\nset -euo pipefail\nHIGH=0\n\n# Check auditd is active\nsystemctl is-active auditd > /dev/null 2>&1 \\\n    || { echo \"[HIGH] auditd is not running\"; ((HIGH++)); }\n\n# Check auditd has identity-watch rules\nRULE_COUNT=$(sudo auditctl -l 2>/dev/null | grep -c 'passwd\\|shadow\\|sudoers' || echo 0)\n[ \"$RULE_COUNT\" -gt 0 ] \\\n    || { echo \"[HIGH] auditd has no identity-watch rules\"; ((HIGH++)); }\n\n[ \"$HIGH\" -eq 0 ] && echo \"[PASS] auditd is active with $RULE_COUNT identity-watch rule(s)\"\n\n[ \"$HIGH\" -gt 0 ] && exit 1 || exit 0\nSCRIPT\nchmod 700 /tmp/new_check.sh\n```\n2. Test it: `sudo bash /tmp/new_check.sh; echo \"Exit: $?\"`\n3. Understand the pattern: it is identical to every other check — set -euo pipefail, count findings, exit codes\n4. Confirm it integrates with the orchestrator pattern: the run_check function calls it via sudo bash and captures the exit code\n5. Cleanup: `rm /tmp/new_check.sh`\n\n**Reflect:** How long did it take? Could you write a new check in under 5 minutes? At capstone speed, you should be able to.",
+    "command_hint": "sudo bash /tmp/new_check.sh 2>/dev/null; echo \"Exit: $?\"",
+    "filesystem_paths": [
+      {
+        "path": "/etc/audit/rules.d/",
+        "purpose": "Persistent auditd rule files — what a check script would verify",
+        "security_significance": "If auditd rules are absent here, reboots lose all audit coverage",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Each new check extends the coverage map and closes a gap",
+      "The pattern (set -euo pipefail, count findings, exit 0/1/2) is the interface to the orchestrator",
+      "A new check that produces no output on pass and clear output on fail is the right design"
+    ],
+    "common_mistakes": [
+      "Writing the check but not testing both the pass and fail paths",
+      "Not following the exit-code convention — breaks orchestrator integration",
+      "Over-engineering — a focused 20-line check is better than a 200-line monolith"
+    ],
+    "industry_standards": [
+      "CIS Benchmark: every item is a potential check to automate",
+      "NIST 800-53 CA-7: Continuous Monitoring — automation extends coverage"
+    ],
+    "verification_command": "sudo bash /tmp/new_check.sh 2>/dev/null; echo \"Check exit code: $?\"",
+    "expected_output": "Either a PASS line (exit 0) or HIGH finding (exit 1) — confirming the new check works",
+    "hints": [
+      "The pattern is always the same: safety triplet → count findings → specific output → exit code",
+      "Write the check, test it passes on a good system, test it fails on a simulated bad state",
+      "If it took more than 10 minutes, the pattern is not yet automatic — that is what to practise",
+      "The capstone will ask for this — the prep is the practice"
+    ],
+    "next_steps": [
+      "Task 189: Phase 6 capstone — security automation programme"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["auto_185", "auto_186", "auto_187"],
+    "wsl_compatible": true,
+    "wsl_notes": "All options work in WSL2 though auditd (Option A) and AppArmor enforce mode (Option B) may behave differently. Options C and D work cleanly in WSL2."
+  },
+  {
+    "task_id": "auto_189",
+    "concept_id": "security_automation_assessment",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 189,
+    "title": "Phase 6 Capstone: Security Automation Programme",
+    "what": "The Phase 6 capstone: design, build, and assess a complete security automation programme — a working orchestrated pipeline with multiple components, structured output, coverage analysis, gap documentation, and a professional programme assessment report.",
+    "why": "Phase 6 built every automation component. This capstone proves you can assemble them into a working programme, assess its coverage honestly, and communicate the results professionally. The combination of working code and written assessment is what distinguishes a security automation practitioner from someone who knows the commands.",
+    "when": "This IS the work. Security automation programmes are built, maintained, and assessed in every mature security operation. The artefacts produced here — working scripts and a written assessment — are portfolio-grade work products.",
+    "core_principle": "Build It, Run It, Assess It — Security automation mastery means producing working automation AND honestly assessing its coverage and limitations. Both are required. Neither alone is sufficient.",
+    "career_relevance": {
+      "cloud_security": "Cloud security automation programmes are a primary cloud security deliverable — this capstone produces its foundation.",
+      "security_engineer": "A working security automation programme with a written assessment is a strong portfolio piece.",
+      "devsecops": "This is the DevSecOps job — build the pipeline, run it, document its coverage. The capstone is the practice run."
+    },
+    "instruction": "Build and assess a complete security automation programme:\n\n**STEP 1 — Assemble the pipeline (30 min):**\nCreate /tmp/capstone/ and build these five components:\n```\nmkdir -p /tmp/capstone\n```\n\na) **Hardening check** (`/tmp/capstone/01_hardening.sh`) — at minimum check:\n   - ASLR (kernel.randomize_va_space=2)\n   - No empty passwords\n   - /etc/shadow permissions <=640\n   - SSH root login disabled\n\nb) **Log analysis** (`/tmp/capstone/02_logs.sh`) — at minimum:\n   - Count failed auth attempts by source IP\n   - Flag any IP with >5 failures\n   - Flag IPs with failures AND successes\n\nc) **File integrity check** (`/tmp/capstone/03_fim.sh`) — at minimum:\n   - sha256sum baseline of /etc/passwd /etc/shadow /etc/sudoers\n   - Detect changes since last baseline\n\nd) **User activity** (`/tmp/capstone/04_users.sh`) — at minimum:\n   - Detect new regular accounts (UID >=1000)\n   - Show recent logins\n\ne) **Orchestrator** (`/tmp/capstone/run_all.sh`) — using set -uo, run all four, collect exit codes, produce a summary with overall risk rating\n\nEach component must:\n- Use `set -euo pipefail`\n- Be `chmod 700`\n- Exit 0 (pass), 1 (high), or 2 (critical)\n- Produce labelled output: [PASS] / [HIGH] / [CRITICAL]\n\n**STEP 2 — Run it:**\n```\nsudo bash /tmp/capstone/run_all.sh\n```\n\n**STEP 3 — Write the programme assessment report:**\n```\nSECURITY AUTOMATION PROGRAMME ASSESSMENT\nDate: <date>    Host: <hostname>    Assessor: <you>\n\n1. PROGRAMME INVENTORY\n   List each component, what it checks, and what MITRE ATT&CK technique it detects\n\n2. PIPELINE RUN RESULTS\n   Results from the capstone run: PASS/HIGH/CRITICAL per component\n   Overall pipeline exit code and risk rating\n\n3. COVERAGE MAP\n   What does this programme detect? (configuration drift, brute force, FIM, identity changes)\n   What does it NOT detect? (memory malware, sub-interval attacks, legitimate-path abuse)\n\n4. OPERATIONAL REQUIREMENTS\n   Scheduling: how often should each component run?\n   Alerting: where should non-zero exits be routed?\n   Maintenance: what needs updating as the environment changes?\n\n5. TOP 3 IMPROVEMENTS\n   Prioritised list of additions that would most improve coverage\n\n6. OVERALL PROGRAMME MATURITY RATING\n   Initial / Developing / Defined / Managed / Optimising\n   One-sentence justification\n```\n\n**STEP 4 — Clean up:**\n`rm -rf /tmp/capstone`",
+    "command_hint": "mkdir -p /tmp/capstone && echo 'Build each component, then run: sudo bash /tmp/capstone/run_all.sh'",
+    "filesystem_paths": [
+      {
+        "path": "/tmp/capstone/",
+        "purpose": "Capstone working directory",
+        "security_significance": "All scripts here must be chmod 700 root-owned — a world-writable automation script defeats the purpose",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "A working pipeline with honest coverage analysis is more valuable than a perfect pipeline on paper",
+      "Coverage gaps documented are gaps that can be prioritised and closed — undocumented gaps are invisible risks",
+      "The orchestrator's exit code is the integration point with monitoring — without it, the pipeline is isolated",
+      "Programme maturity rating tells stakeholders where the automation is on the journey from ad-hoc to optimised"
+    ],
+    "common_mistakes": [
+      "Building components but not the orchestrator — individual scripts are tools, not a programme",
+      "Running the pipeline but not writing the assessment — the report is co-equal with the code",
+      "Coverage analysis that only lists what the programme catches — gaps are equally important",
+      "Maturity rating without justification — the reason is what makes it credible"
+    ],
+    "industry_standards": [
+      "NIST 800-53 CA-7: Continuous Monitoring",
+      "MITRE ATT&CK: Detection coverage mapping",
+      "CMMI / Maturity models: programme maturity rating",
+      "DevSecOps: security pipeline architecture"
+    ],
+    "verification_command": "echo 'Phase 6 capstone complete — automation programme built and assessed. 189 tasks done.'",
+    "expected_output": "Confirmation — and your working pipeline scripts plus your written programme assessment report",
+    "hints": [
+      "Each component follows identical structure: set -euo pipefail → checks → [PASS]/[HIGH]/[CRITICAL] output → exit 0/1/2",
+      "The orchestrator uses set -uo (not -e) to collect ALL component results",
+      "The coverage map (what it catches AND what it misses) is the most important section of the report",
+      "Programme maturity: Initial=ad-hoc, Developing=some automation, Defined=consistent, Managed=measured, Optimising=continuous improvement",
+      "This is a portfolio piece — the scripts and the report together demonstrate real automation capability"
+    ],
+    "next_steps": [
+      "Phase 6 complete — Automation & Scripting mastered",
+      "Task 190: Bonus — extend the pipeline with one new component",
+      "Phase 7 begins: Incident Response & Forensics"
+    ],
+    "difficulty": 5,
+    "time_goal_minutes": 45,
+    "exposure_type": "mastery",
+    "prerequisites": ["auto_180", "auto_185", "auto_187", "auto_188"],
+    "wsl_compatible": true,
+    "wsl_notes": "The full capstone runs in WSL2. Some components (auditd rules, AppArmor status) may show limitations — note them in the coverage map as 'partially applicable in WSL2; fully applicable on production Linux'. The working scripts and written report are the portfolio artefacts."
+  },
+  {
+    "task_id": "auto_190",
+    "concept_id": "bash_scripting",
+    "phase": 6,
+    "domain": "Automation & Scripting",
+    "sequence_number": 190,
+    "title": "Bonus: Extend the Pipeline with inotifywait",
+    "what": "Use inotifywait to build real-time file monitoring: watch critical files for changes as they happen rather than polling on a schedule. This closes the dwell-time gap that scheduled FIM leaves open.",
+    "why": "Scheduled FIM has a dwell time equal to the check interval. inotifywait triggers the moment a file changes, reducing detection time from hours to seconds. This is the real-time complement to the scheduled automation built in the capstone.",
+    "when": "After completing the scheduled automation programme. On systems where immediate detection of critical file changes is required. When compliance requires real-time file integrity alerting.",
+    "core_principle": "Real-Time Beats Scheduled — For the highest-value files, polling is too slow. Event-driven monitoring detects changes the instant they happen.",
+    "career_relevance": {
+      "cloud_security": "Cloud real-time monitoring (EventBridge rules, CloudTrail + Lambda) is the cloud equivalent of inotifywait.",
+      "security_engineer": "Real-time FIM is a common compliance requirement and a genuine detection improvement.",
+      "devsecops": "Real-time config-change detection in pipelines mirrors this pattern."
+    },
+    "instruction": "Build real-time file monitoring with inotifywait:\n1. Install inotify-tools: `sudo apt install -y inotify-tools 2>/dev/null && which inotifywait`\n2. Watch a file for changes (run this in one terminal, modify the file in another):\n   `inotifywait -m -e modify,create,delete,attrib /etc/passwd 2>/dev/null`\n   (In another shell): `sudo touch -m /etc/passwd` — observe the event\n3. Build a real-time alert script:\n```\ncat > /tmp/realtime_fim.sh << 'SCRIPT'\n#!/bin/bash\nset -euo pipefail\n\nWATCH_FILES=\"/etc/passwd /etc/shadow /etc/sudoers\"\nLOG=\"/tmp/realtime_fim.log\"\n\necho \"[$(date)] Real-time FIM started — watching: $WATCH_FILES\" | tee -a \"$LOG\"\n\ninotifywait -m -e modify,create,delete,attrib \\\n    --format '%T [%e] %w%f' --timefmt '%Y-%m-%d %H:%M:%S' \\\n    $WATCH_FILES 2>/dev/null | while read event; do\n    echo \"*** ALERT: $event\" | tee -a \"$LOG\"\ndone\nSCRIPT\nchmod 700 /tmp/realtime_fim.sh\n```\n4. Run in the background: `sudo bash /tmp/realtime_fim.sh &`\n5. Trigger an event: `sudo touch -m /etc/group` — watch the alert\n6. Stop it: `kill %1 2>/dev/null || true`\n7. Cleanup: `rm -f /tmp/realtime_fim.sh /tmp/realtime_fim.log`\n8. Reflect: this closes the dwell-time gap — detection is now seconds, not hours",
+    "command_hint": "which inotifywait 2>/dev/null || echo 'install with: apt install inotify-tools'",
+    "filesystem_paths": [
+      {
+        "path": "/proc/sys/fs/inotify/",
+        "purpose": "Kernel inotify configuration — limits on watches and queue size",
+        "security_significance": "max_user_watches limits how many files can be monitored; may need increasing for comprehensive coverage",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "inotifywait detects changes in seconds rather than at the next scheduled poll — the dwell-time gap closes",
+      "A real-time alert does not help if nobody receives it — route alerts to an on-call channel",
+      "inotifywait requires kernel inotify support and a file descriptor per watched file — check limits for large watch sets",
+      "Combining scheduled FIM (baseline integrity) with real-time FIM (change alerting) provides defence in depth"
+    ],
+    "common_mistakes": [
+      "Running inotifywait without routing alerts to an on-call channel — real-time detection with no notification is wasted",
+      "Watching too many files without increasing inotify limits (max_user_watches)",
+      "Not logging the alerts persistently — events that are not logged cannot be investigated later",
+      "Treating inotifywait as a replacement for scheduled FIM — they complement each other"
+    ],
+    "industry_standards": [
+      "PCI-DSS 11.5: Real-time file integrity monitoring recommended",
+      "NIST 800-53 SI-7: Software, Firmware and Information Integrity",
+      "CIS Controls: FIM with real-time alerting"
+    ],
+    "verification_command": "which inotifywait 2>/dev/null && echo 'inotify-tools installed' || echo 'install with: apt install inotify-tools'",
+    "expected_output": "inotify-tools installed (or install prompt)",
+    "hints": [
+      "inotifywait -m (monitor mode) keeps running; without -m it exits after the first event",
+      "--format and --timefmt make the output parseable and human-readable",
+      "The while read loop processes each event as it arrives — route to alerting inside the loop",
+      "Combine with the scheduled FIM: scheduled = baseline check, inotifywait = real-time alert"
+    ],
+    "next_steps": [
+      "Phase 6 fully complete — 20 tasks of security automation",
+      "Phase 7 begins: Incident Response & Forensics",
+      "Phase 7 is the final phase — 10 tasks bringing everything together"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 16,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["auto_176", "auto_189"],
+    "wsl_compatible": true,
+    "wsl_notes": "inotifywait works in WSL2 (sudo apt install inotify-tools). The real-time monitoring is fully functional. inotify limits may be lower than on a real server but are sufficient for this exercise."
+  }
+]

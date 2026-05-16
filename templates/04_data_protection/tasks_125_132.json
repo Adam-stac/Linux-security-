@@ -1,0 +1,582 @@
+[
+  {
+    "task_id": "dataprot_125",
+    "concept_id": "tls_certificates",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 125,
+    "title": "Generating and Deploying TLS Certificates",
+    "what": "Generate a Certificate Signing Request (CSR), self-sign a certificate for testing, and understand the Let's Encrypt / ACME workflow for production certificates. Inspect and validate a certificate deployment.",
+    "why": "Generating, deploying, and renewing TLS certificates is a daily operational security task. Self-signed certs are essential for internal services and testing; Let's Encrypt handles internet-facing services. Knowing both workflows means you are never blocked on certificate issues.",
+    "when": "Standing up a new HTTPS service. Renewing an expiring certificate. Creating internal CA-signed certificates for a private network. Setting up mutual TLS. Troubleshooting certificate misconfigurations.",
+    "core_principle": "Certificate Lifecycle Ownership - You must generate, deploy, renew, and revoke certificates actively. Certificates without lifecycle management become outages and vulnerabilities.",
+    "career_relevance": {
+      "cloud_security": "ACM, Let's Encrypt automation, and internal CA management are core cloud certificate responsibilities. Understanding the CSR/signing flow is essential.",
+      "security_engineer": "Certificate lifecycle management and internal PKI design are recurring security-engineering deliverables.",
+      "devsecops": "Automating certificate renewal and deploying certificates in pipelines are standard DevSecOps activities."
+    },
+    "instruction": "Practice the certificate lifecycle:\n1. Generate a private key and CSR (Certificate Signing Request): `openssl req -newkey rsa:2048 -nodes -keyout /tmp/server.key -out /tmp/server.csr -subj '/CN=myserver.example.com/O=MyOrg/C=GB' 2>/dev/null && echo 'CSR generated'`\n2. Inspect the CSR: `openssl req -in /tmp/server.csr -text -noout 2>/dev/null | head -15`\n3. Self-sign the certificate (for testing): `openssl x509 -req -days 365 -in /tmp/server.csr -signkey /tmp/server.key -out /tmp/server.crt 2>/dev/null && echo 'Self-signed cert created'`\n4. Inspect the certificate: `openssl x509 -in /tmp/server.crt -text -noout 2>/dev/null | grep -E 'Subject|Issuer|Not Before|Not After'`\n5. Verify cert and key match (modulus must match): `openssl x509 -noout -modulus -in /tmp/server.crt 2>/dev/null | md5sum; openssl rsa -noout -modulus -in /tmp/server.key 2>/dev/null | md5sum`\n6. Generate with SANs (Subject Alternative Names - required for modern browsers): `openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/san.key -out /tmp/san.crt -days 365 -subj '/CN=myserver' -addext 'subjectAltName=DNS:myserver.example.com,IP:127.0.0.1' 2>/dev/null && openssl x509 -in /tmp/san.crt -noout -ext subjectAltName 2>/dev/null`\n7. Understand the Let's Encrypt/ACME flow: client proves domain ownership (HTTP-01 or DNS-01 challenge) -> Let's Encrypt signs a 90-day cert -> certbot handles renewal automatically\n8. Check certbot if installed: `which certbot && certbot certificates 2>/dev/null || echo 'certbot not installed - real cert management is done with: certbot --nginx or certbot --apache'`\n9. Cleanup: `rm -f /tmp/server.key /tmp/server.csr /tmp/server.crt /tmp/san.key /tmp/san.crt`",
+    "command_hint": "openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/t.key -out /tmp/t.crt -days 365 -subj '/CN=test' 2>/dev/null && openssl x509 -in /tmp/t.crt -noout -dates && rm /tmp/t.key /tmp/t.crt",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssl/private/",
+        "purpose": "TLS private key storage (conventional location)",
+        "security_significance": "Private keys here must be 600, owned by root or the web-server user - never world-readable",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/letsencrypt/",
+        "purpose": "Let's Encrypt/certbot certificate and key storage",
+        "security_significance": "Contains live private keys and certificates for all managed domains - protect strictly",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/letsencrypt/live/",
+        "purpose": "Symlinks to the current active certificate and key for each domain",
+        "security_significance": "This is what web servers point to - correct permissions here prevent key exposure",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Self-signed certificates provide encryption but not third-party authentication - users see a warning for good reason",
+      "The private key must be generated ON the server that will use it - never send private keys over the network for signing",
+      "A certificate without SANs is rejected by modern browsers - CN alone is no longer sufficient",
+      "Let's Encrypt 90-day certificates require automated renewal - a missed renewal causes an outage",
+      "A mismatched key and certificate (modulus check fails) will cause the service to fail at startup"
+    ],
+    "common_mistakes": [
+      "Sending the private key to a CA for signing - only the CSR should leave the server",
+      "Generating a certificate without SANs and being surprised browsers reject it",
+      "Not testing certificate-key match before deploying",
+      "Setting up Let's Encrypt without automated renewal",
+      "Storing private keys with world-readable permissions"
+    ],
+    "industry_standards": [
+      "RFC 5280: X.509 certificate profile",
+      "CAB Forum Baseline Requirements: SANs required",
+      "Let's Encrypt / ACME (RFC 8555): automated certificate management",
+      "NIST 800-53 SC-17: Public Key Infrastructure Certificates"
+    ],
+    "verification_command": "openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt /tmp/san.crt 2>/dev/null || echo 'self-signed cert expected to fail CA verification'",
+    "expected_output": "Self-signed cert verification failure is expected - confirms you understand why (no trusted CA in the chain)",
+    "hints": [
+      "CSR = request to be signed; only the CSR leaves the server, the private key stays",
+      "Always include SANs - CN alone is deprecated by modern browsers",
+      "Verify cert+key match: compare md5sum of modulus from x509 -noout -modulus and rsa -noout -modulus",
+      "Let's Encrypt = free, 90-day, automated; for internal use, set up your own CA"
+    ],
+    "next_steps": [
+      "Task 126: Password hashing and secure storage",
+      "Task 127: Short review - cryptographic primitives",
+      "Task 128: Medium review - TLS and PKI"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 16,
+    "exposure_type": "immediate_variation",
+    "prerequisites": ["dataprot_123", "dataprot_124"],
+    "wsl_compatible": true,
+    "wsl_notes": "OpenSSL certificate generation works fully in WSL2. Let's Encrypt/certbot requires a real domain and internet-accessible server, so explore it conceptually here. The CSR/signing/inspection workflow is fully practisable."
+  },
+  {
+    "task_id": "dataprot_126",
+    "concept_id": "password_hashing",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 126,
+    "title": "Password Hashing and Secure Storage",
+    "what": "Understand how Linux stores passwords securely: /etc/shadow format, hashing algorithms (SHA-512-crypt, bcrypt, yescrypt), salting, and password cracking concepts. Verify your system's password hashing configuration.",
+    "why": "Password storage is one of the most security-critical implementations in any system. Getting it wrong - plaintext, MD5, unsalted hashes - turns a database breach into an instant credential compromise. Getting it right means attackers who steal the hash database still face a serious cracking challenge.",
+    "when": "Hardening authentication. Auditing password storage. Responding to a breach (were passwords stored securely?). Evaluating whether a hashing configuration meets current best practice. Setting password policy.",
+    "core_principle": "Hash Slow, Salt Always - Password hashes must be slow to compute (to resist cracking), salted (to defeat rainbow tables), and use a modern algorithm. Fast hashes are wrong for passwords regardless of length.",
+    "career_relevance": {
+      "cloud_security": "Evaluating cloud service password storage, auditing secrets management, and ensuring credential safety are cloud security fundamentals.",
+      "security_engineer": "Password-storage assessment is a recurring audit item; recommending and verifying the right hashing algorithm is a core skill.",
+      "devsecops": "Ensuring application password storage uses bcrypt/Argon2 and auditing this in code review is a standard DevSecOps responsibility."
+    },
+    "instruction": "Explore password hashing on Linux:\n1. Read the shadow format: `sudo head -5 /etc/shadow 2>/dev/null` - note the $id$salt$hash structure\n2. Understand the $id$ prefix: `$1$` = MD5 (INSECURE), `$5$` = SHA-256-crypt, `$6$` = SHA-512-crypt (common), `$2y$` = bcrypt, `$y$` = yescrypt (modern best)\n3. Check your system's default algorithm: `grep ENCRYPT_METHOD /etc/login.defs`\n4. Check PAM password module configuration: `grep -E 'pam_unix|rounds|sha512|bcrypt' /etc/pam.d/common-password 2>/dev/null`\n5. Generate a test hash using Python (safe way): `python3 -c \"import crypt; print(crypt.crypt('testpassword', crypt.mksalt(crypt.METHOD_SHA512)))\" 2>/dev/null || python3 -c \"import hashlib; print(hashlib.sha512(b'test').hexdigest()[:20],'...(NOT for passwords)')\"` \n6. Understand why MD5/SHA-256 are wrong for passwords: they are designed to be FAST; attackers can try billions per second\n7. Understand why bcrypt/Argon2/yescrypt are correct: they are designed to be SLOW and tunable; more rounds = slower cracking\n8. Check for any accounts still using old algorithms: `sudo awk -F: '/^[^:]+:\\$[0-9]/ {print $1, substr($2,1,3)}' /etc/shadow 2>/dev/null`\n9. Understand the cracking threat: `echo 'A stolen shadow file with SHA-512-crypt is hard to crack; with MD5 is trivial - the algorithm is the defense'`",
+    "command_hint": "grep ENCRYPT_METHOD /etc/login.defs && sudo grep -oP '\\$[0-9a-z]+' /etc/shadow 2>/dev/null | sort | uniq -c",
+    "filesystem_paths": [
+      {
+        "path": "/etc/shadow",
+        "purpose": "Stores salted password hashes in $id$salt$hash format",
+        "security_significance": "Root-readable only; if leaked with MD5 or unsalted hashes, passwords are immediately crackable",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/login.defs",
+        "purpose": "Contains ENCRYPT_METHOD setting the default hashing algorithm",
+        "security_significance": "This setting controls the algorithm for all new passwords - must be SHA512, yescrypt, or bcrypt",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/pam.d/common-password",
+        "purpose": "PAM password module configuration including hashing rounds",
+        "security_significance": "sha512 rounds= or bcrypt cost factor can be tuned here to slow cracking",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "$1$ (MD5) in shadow is a critical finding - passwords can be cracked in seconds with modern hardware",
+      "No salt means identical passwords produce identical hashes - rainbow tables crack them instantly",
+      "More rounds = slower cracking; tune ROUNDS= in PAM to balance security and login speed",
+      "A stolen shadow file with bcrypt/SHA-512-crypt requires significant compute to crack - time is the defense",
+      "Password cracking tools (hashcat, john) can use GPUs to try billions of hashes per second - the algorithm's slowness is the defense"
+    ],
+    "common_mistakes": [
+      "Using ENCRYPT_METHOD MD5 or not verifying the setting (accepting an insecure default)",
+      "Thinking 'the password is hashed so we are safe' without checking which algorithm",
+      "Not auditing existing accounts for old algorithm prefixes after changing the system default",
+      "Confusing password hashing (one-way, slow, salted KDF) with general-purpose hashing (fast, no salt)",
+      "Not tuning rounds/cost factors - the default may not be aggressive enough for current hardware"
+    ],
+    "industry_standards": [
+      "NIST SP 800-63B: Memorized Secret Verifiers - must use a salted KDF",
+      "CIS Benchmark 5.4.1.3: Password hashing algorithm",
+      "OWASP Password Storage Cheat Sheet: bcrypt, Argon2id, or scrypt with appropriate cost factors",
+      "NIST 800-53 IA-5(1): Password-based Authentication"
+    ],
+    "verification_command": "grep ENCRYPT_METHOD /etc/login.defs | grep -v '#'",
+    "expected_output": "ENCRYPT_METHOD SHA512 (or yescrypt on modern systems) - confirm it is not MD5 or DES",
+    "hints": [
+      "Shadow $id$ prefixes: $1$=MD5(BAD), $5$=SHA-256, $6$=SHA-512, $2y$=bcrypt, $y$=yescrypt",
+      "Fast hash = wrong for passwords. Slow, salted KDF (bcrypt, Argon2, yescrypt) = correct",
+      "Audit all existing accounts for old algorithm prefixes after changing ENCRYPT_METHOD",
+      "ROUNDS= in /etc/pam.d/common-password controls SHA-512-crypt iteration count - higher is slower to crack"
+    ],
+    "next_steps": [
+      "Task 127: Short review - cryptographic primitives",
+      "Task 128: Medium review - TLS and PKI",
+      "Task 129: Full disk and partition encryption with LUKS"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "medium_review",
+    "prerequisites": ["dataprot_119", "iam_042", "iam_049"],
+    "wsl_compatible": true,
+    "wsl_notes": "Password hashing configuration is fully inspectable in WSL2. /etc/shadow, /etc/login.defs, and /etc/pam.d/common-password are all present. Changing the ENCRYPT_METHOD affects WSL accounts the same way it does on a real system."
+  },
+  {
+    "task_id": "dataprot_127",
+    "concept_id": "symmetric_encryption",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 127,
+    "title": "Short Review: Cryptographic Primitives",
+    "what": "A focused review of Phase 4's cryptographic primitives - symmetric encryption, asymmetric encryption, hashing, digital signatures, and HMAC - through rapid-fire recall and quick verification, consolidating the foundation before moving to applied topics.",
+    "why": "The primitives were learned individually; reviewing them together, well-spaced, builds the integrated mental model that lets you reason about any cryptographic system. Every applied topic that follows (TLS, disk encryption, secrets management) is built from these primitives - they must be solid before you build on them.",
+    "when": "Before any applied cryptography work. Pre-interview review on cryptography. Quick self-assessment. Diagnosing which primitive needs another pass before the Phase 4 capstone.",
+    "core_principle": "Primitives Are the Foundation - Every cryptographic system is composed of primitives. Understanding what each one provides - and what it does not - is the skill that lets you reason about any system, not just the ones you have seen before.",
+    "career_relevance": {
+      "cloud_security": "Cloud security interviews test cryptographic literacy - can you reason about what a given mechanism provides and where it is insufficient?",
+      "security_engineer": "Evaluating cryptographic design decisions requires fluent knowledge of primitives. This is differentiator knowledge.",
+      "devsecops": "Recommending the right cryptographic approach for a pipeline requirement requires knowing what each primitive does and does not provide."
+    },
+    "instruction": "Rapid primitives review - answer, then verify:\n\n1. Q: What does symmetric encryption provide? (confidentiality with a shared key) What is the correct mode? (AEAD/GCM, not CBC alone) Verify: `openssl enc -list 2>/dev/null | grep -i gcm | head -3`\n2. Q: What does asymmetric encryption provide? (encrypt with public, decrypt with private - or sign with private, verify with public) Q: Which is better for bulk data, symmetric or asymmetric? (symmetric - asymmetric is too slow for bulk) Verify: `openssl genrsa 512 2>/dev/null | openssl rsa -pubout 2>/dev/null | head -1`\n3. Q: What does hashing provide? (integrity - same data, same hash; cannot reverse) Q: Which hash algorithms are acceptable for security use? (SHA-256, SHA-512; not MD5 or SHA-1) Verify: `echo test | sha256sum | awk '{print length($1)}'`\n4. Q: What does a digital signature provide? (integrity + authentication; proves the private-key holder signed it) Q: Is a signature encrypted? (no - the data is still visible; it is proven authentic, not hidden) Verify: `openssl dgst -sha256 -sign /dev/null /dev/null 2>&1 | head -1`\n5. Q: What does HMAC provide over a plain hash? (integrity + shared-secret authentication - cannot verify without the key) Q: Why is constant-time comparison required? (timing attacks) Verify: `echo -n test | openssl dgst -sha256 -hmac key | awk '{print length($2)}'`\n6. Q: What is the correct algorithm for storing passwords? (bcrypt, Argon2, yescrypt, or SHA-512-crypt with many rounds - NOT plain SHA-256) Q: Why? (fast hashes allow billions of guesses per second)\n\nSelf-score: 12 sub-questions; under 10 confident answers - revisit those tasks now.",
+    "command_hint": "echo 'test' | sha256sum && echo -n 'test' | openssl dgst -sha256 -hmac 'key' | awk '{print length($2)}'",
+    "filesystem_paths": [
+      {
+        "path": "/dev/urandom",
+        "purpose": "Kernel CSPRNG - the source for all cryptographic randomness",
+        "security_significance": "All key generation and IV production must use a CSPRNG - /dev/urandom is the correct source",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "AEAD modes (GCM) both encrypt and authenticate - use them over CBC which only encrypts",
+      "Asymmetric encryption is for key exchange and signatures, not bulk data - performance and size constraints",
+      "MD5 and SHA-1 are cryptographically broken for integrity - SHA-256 minimum",
+      "A signature proves authenticity and integrity but not secrecy - the data is still readable",
+      "Constant-time comparison for MAC/signature verification is a security requirement, not a stylistic choice"
+    ],
+    "common_mistakes": [
+      "Confusing what each primitive provides - hashing is not encryption, signing is not encrypting",
+      "Using CBC (no authentication) when GCM (authenticated) is available",
+      "Using SHA-256 for password storage - it is correct for integrity, wrong for passwords (too fast)",
+      "Thinking a valid signature means the data is hidden - it is not; it is proven authentic",
+      "Forgetting constant-time comparison for HMAC/signature verification"
+    ],
+    "industry_standards": [
+      "NIST SP 800-38D: Recommendation for Block Cipher Modes of Operation: GCM",
+      "NIST SP 800-107: SHA-2 Recommendations",
+      "FIPS 186-5: Digital Signature Standard",
+      "OWASP Cryptographic Storage Cheat Sheet"
+    ],
+    "verification_command": "echo 'test' | sha256sum | awk '{print length($1)}'",
+    "expected_output": "64 (SHA-256 produces a 64-character hex string = 256 bits)",
+    "hints": [
+      "Five primitives: symmetric (shared-key confidentiality), asymmetric (key exchange + signatures), hash (fingerprint/integrity), signature (integrity + authentication), HMAC (integrity + shared-secret auth)",
+      "Each primitive solves one problem; real systems combine them",
+      "Password storage is a special case: use a slow, salted KDF, not a general-purpose hash",
+      "Hesitation on any of the 6 questions = revisit that task before the capstone"
+    ],
+    "next_steps": [
+      "Task 128: Medium review - TLS and PKI",
+      "Task 129: Full disk and partition encryption with LUKS",
+      "Task 130: Secrets management"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 12,
+    "exposure_type": "short_review",
+    "prerequisites": ["dataprot_117", "dataprot_118", "dataprot_119", "dataprot_120", "dataprot_121", "dataprot_126"],
+    "wsl_compatible": true,
+    "wsl_notes": "All verification commands work in WSL2. This is a conceptual consolidation - the knowledge is the point, and it transfers directly."
+  },
+  {
+    "task_id": "dataprot_128",
+    "concept_id": "tls_fundamentals",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 128,
+    "title": "Medium Review: TLS and PKI",
+    "what": "Review TLS and PKI as an integrated topic: inspect a real TLS deployment end-to-end - certificate chain, cipher suite, TLS version, key usage, expiry - and produce a short assessment of its security posture.",
+    "why": "TLS and PKI were built across tasks 123-125; reviewing them together, well-spaced, confirms you can assess a real TLS deployment holistically - which is exactly what certificate audits, TLS hardening reviews, and interviews demand.",
+    "when": "Assessing whether a TLS deployment is correctly configured. Pre-deployment TLS review. Interview practicals on certificate management. Investigating a TLS error or warning. Auditing cipher suite and version configuration.",
+    "core_principle": "Assess the Whole TLS Posture - Certificate, cipher suite, TLS version, chain validity, and key usage together define the TLS security posture. Checking one in isolation misses the others.",
+    "career_relevance": {
+      "cloud_security": "Assessing load balancer TLS policies, certificate expiry, and cipher suite configuration is daily cloud security work. This review is that skill.",
+      "security_engineer": "TLS posture assessment is a recurring deliverable; holistic inspection is the job.",
+      "devsecops": "Validating TLS configuration in deployed services and pipelines requires exactly this integrated assessment."
+    },
+    "instruction": "Conduct an integrated TLS/PKI assessment of a real server:\n\n**Certificate:**\n1. Subject and SANs (what it is valid for): `echo | openssl s_client -connect github.com:443 2>/dev/null | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null`\n2. Issuer (who signed it): `echo | openssl s_client -connect github.com:443 2>/dev/null | openssl x509 -noout -issuer 2>/dev/null`\n3. Validity dates: `echo | openssl s_client -connect github.com:443 2>/dev/null | openssl x509 -noout -dates 2>/dev/null`\n4. Is the chain valid?: `echo | openssl s_client -connect github.com:443 -verify_return_error 2>/dev/null | grep -E 'Verify|error'`\n\n**TLS configuration:**\n5. Negotiated TLS version and cipher: `echo | openssl s_client -connect github.com:443 2>/dev/null | grep -E 'Protocol|Cipher'`\n6. Does it reject TLS 1.1?: `echo | openssl s_client -connect github.com:443 -tls1_1 2>&1 | grep -iE 'error|alert|failed' | head -2`\n\n**Key usage:**\n7. What is the cert permitted to do?: `echo | openssl s_client -connect github.com:443 2>/dev/null | openssl x509 -noout -ext keyUsage,extendedKeyUsage 2>/dev/null`\n\n**System trust:**\n8. How many CAs does this system trust?: `awk 'BEGIN{c=0}/BEGIN CERT/{c++}END{print c}' /etc/ssl/certs/ca-certificates.crt`\n\n**Synthesize:** Write 4 sentences: is the certificate valid, is the TLS version and cipher suite acceptable, is the key usage appropriate, and what (if anything) is the top concern?",
+    "command_hint": "echo | openssl s_client -connect github.com:443 2>/dev/null | openssl x509 -noout -subject -dates -issuer 2>/dev/null && echo | openssl s_client -connect github.com:443 2>/dev/null | grep -E 'Protocol|Cipher'",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssl/certs/ca-certificates.crt",
+        "purpose": "The system's trusted CA bundle - used to verify certificate chains",
+        "security_significance": "The ground truth of system-wide TLS trust; the size of this bundle matters for the assessment",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "An expired certificate is an immediate outage risk and a client warning - track expiry proactively",
+      "TLS 1.0 and 1.1 are deprecated with known vulnerabilities (POODLE, BEAST) - rejection is correct",
+      "A cipher suite that does not provide forward secrecy means past traffic can be decrypted if the key is later compromised",
+      "Too many trusted CAs is a risk - each one can issue certificates for any domain",
+      "A valid certificate chain but a weak cipher suite is still a TLS finding"
+    ],
+    "common_mistakes": [
+      "Checking the certificate but not the TLS version and cipher suite",
+      "Confusing certificate validity (chain, expiry, SANs) with TLS configuration quality (version, cipher)",
+      "Not checking whether old TLS versions are rejected",
+      "Not synthesizing the findings into a clear posture statement",
+      "Checking the leaf certificate and not verifying the whole chain"
+    ],
+    "industry_standards": [
+      "NIST SP 800-52: Guidelines for TLS Implementations",
+      "Mozilla TLS Server Configuration: modern and intermediate profiles",
+      "CIS Benchmark: TLS configuration controls",
+      "NIST 800-53 SC-8 / SC-17: Transmission Confidentiality / PKI Certificates"
+    ],
+    "verification_command": "echo | openssl s_client -connect github.com:443 2>/dev/null | grep -c 'Cipher'",
+    "expected_output": "1 - a cipher suite was negotiated (confirms TLS connection succeeded)",
+    "hints": [
+      "Four things to check: certificate (valid chain, expiry, SANs, issuer), TLS version (1.2 minimum, 1.3 preferred), cipher suite (forward secrecy, no export/NULL), key usage",
+      "openssl s_client is the tool for live inspection; pipe to openssl x509 for cert details",
+      "Check both the positive (TLS 1.3 negotiated) and the negative (TLS 1.1 rejected)",
+      "The synthesis - posture rating and top concern - is the deliverable"
+    ],
+    "next_steps": [
+      "Task 129: Full disk and partition encryption with LUKS",
+      "Task 130: Secrets management",
+      "Task 133: Long review - data protection in depth"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 15,
+    "exposure_type": "medium_review",
+    "prerequisites": ["dataprot_123", "dataprot_124", "dataprot_125"],
+    "wsl_compatible": true,
+    "wsl_notes": "TLS inspection with openssl s_client works fully in WSL2, connecting to real external servers. The assessment methodology and synthesis skill transfer directly to production environments."
+  },
+  {
+    "task_id": "dataprot_129",
+    "concept_id": "disk_encryption",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 129,
+    "title": "Full Disk and Partition Encryption with LUKS",
+    "what": "Understand Linux Unified Key Setup (LUKS) for encrypting block devices. Learn the LUKS header structure, key slots, passphrase management, and how to create, open, and manage an encrypted container.",
+    "why": "Full-disk encryption protects data at rest even when physical security fails - a stolen disk or cloud snapshot is useless without the key. LUKS is the Linux standard for this, used for full-disk encryption on desktops and cloud instance volumes. Understanding it means understanding how data-at-rest encryption actually works.",
+    "when": "Protecting laptops and portable devices. Encrypting sensitive data volumes. Securing cloud instance storage. Protecting backup media. Hardening to meet data-at-rest encryption compliance requirements.",
+    "core_principle": "Encrypt the Volume, Not Just the Files - File-level encryption leaves metadata exposed. Volume encryption makes an entire block device an opaque blob without the key - the only protection that survives physical compromise.",
+    "career_relevance": {
+      "cloud_security": "Cloud volume encryption (EBS encryption, Azure disk encryption, GCP CMEK) uses the same underlying model as LUKS. Understanding LUKS makes cloud volume encryption concrete.",
+      "security_engineer": "Recommending, configuring, and auditing data-at-rest encryption are core security responsibilities.",
+      "devsecops": "Ensuring storage volumes for sensitive data are encrypted is a standard DevSecOps baseline requirement."
+    },
+    "instruction": "Explore LUKS concepts and practice with a file-backed device:\n1. Check for cryptsetup: `which cryptsetup || echo 'install with: apt install cryptsetup'`\n2. Understand LUKS structure: a LUKS device has a header (key slots, metadata) followed by encrypted data; the header stores up to 8 encrypted key slots, each unlockable with a different passphrase\n3. Create a safe test container (file-backed, no real disk needed):\n```\ndd if=/dev/urandom of=/tmp/luks_test.img bs=1M count=10 2>/dev/null\nsudo cryptsetup luksFormat /tmp/luks_test.img  # type YES and set a test passphrase\n```\n4. Inspect the LUKS header: `sudo cryptsetup luksDump /tmp/luks_test.img`\n5. Open the encrypted container: `sudo cryptsetup luksOpen /tmp/luks_test.img mytest`\n6. It now appears as a block device: `ls -la /dev/mapper/mytest`\n7. Format and mount it: `sudo mkfs.ext4 /dev/mapper/mytest 2>/dev/null && sudo mkdir -p /mnt/luks_test && sudo mount /dev/mapper/mytest /mnt/luks_test && echo 'mounted'`\n8. Add a second key slot (backup passphrase): `sudo cryptsetup luksAddKey /tmp/luks_test.img` (creates a second unlock method)\n9. List key slots: `sudo cryptsetup luksDump /tmp/luks_test.img | grep -i 'key slot'`\n10. Clean up properly: `sudo umount /mnt/luks_test 2>/dev/null; sudo cryptsetup luksClose mytest 2>/dev/null; rm -f /tmp/luks_test.img; sudo rmdir /mnt/luks_test 2>/dev/null`",
+    "command_hint": "cryptsetup --help 2>/dev/null | head -5 || echo 'cryptsetup not installed - install with: apt install cryptsetup'",
+    "filesystem_paths": [
+      {
+        "path": "/dev/mapper/",
+        "purpose": "Device mapper - where opened LUKS devices appear as block devices",
+        "security_significance": "An open LUKS device here is decrypted and accessible - close it when not in use",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/crypttab",
+        "purpose": "Configures which encrypted devices are opened at boot and how",
+        "security_significance": "Defines the boot-time decryption of encrypted volumes - audit for unexpected entries",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "LUKS protects data at rest only - an open, mounted LUKS device is as exposed as any unencrypted volume",
+      "The LUKS header contains the encrypted key - destroying the header makes the data permanently inaccessible; back up the header",
+      "Key slots allow multiple passphrases/key files to unlock the same volume; all are equally powerful",
+      "A LUKS volume's data key does not change when you change the passphrase - only the encrypted copy of the key changes (allows passphrase rotation without re-encrypting all data)",
+      "Volume encryption on a running cloud instance protects data at rest but not data in memory"
+    ],
+    "common_mistakes": [
+      "Losing the passphrase AND the header backup - the data is permanently gone",
+      "Not backing up the LUKS header before any key-slot management operations",
+      "Assuming an open, mounted LUKS volume is protected - it is not",
+      "Forgetting that 'close' (luksClose) is the step that re-engages encryption",
+      "Using a weak passphrase for a LUKS volume - it is the only protection for the volume key"
+    ],
+    "industry_standards": [
+      "NIST 800-111: Guide to Storage Encryption Technologies",
+      "NIST 800-53 SC-28: Protection of Information at Rest",
+      "CIS Benchmark: Ensure data-at-rest encryption for sensitive volumes",
+      "PCI-DSS Requirement 3.4: Render PAN unreadable using strong cryptography"
+    ],
+    "verification_command": "sudo cryptsetup --version 2>/dev/null || echo 'cryptsetup not installed'",
+    "expected_output": "cryptsetup version string (confirming the tool is available for the exercise)",
+    "hints": [
+      "LUKS workflow: luksFormat -> luksOpen -> use the /dev/mapper device -> luksClose",
+      "Back up the LUKS header: sudo cryptsetup luksHeaderBackup device --header-backup-file header.bak",
+      "A changed passphrase does not re-encrypt data - it re-encrypts only the copy of the data key in the key slot",
+      "Close (luksClose) = data is protected again; open (luksOpen) = data is accessible"
+    ],
+    "next_steps": [
+      "Task 130: Secrets management",
+      "Task 131: Medium review - data protection at rest",
+      "Task 133: Long review - data protection in depth"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 18,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["dataprot_117", "iam_071"],
+    "wsl_compatible": false,
+    "wsl_notes": "LUKS requires kernel dm-crypt support and the cryptsetup tool. WSL2 has a real kernel but dm-crypt may not be enabled in the WSL2 kernel. The luksFormat/luksOpen steps may fail. Focus on luksDump inspection and the conceptual model; practice the full workflow on a Linux VM or cloud instance where kernel module support is confirmed."
+  },
+  {
+    "task_id": "dataprot_130",
+    "concept_id": "secrets_management",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 130,
+    "title": "Secrets Management",
+    "what": "Understand the secrets management problem: where secrets live (and should not live), how to use environment variables and files safely, and the principles behind dedicated secrets managers (HashiCorp Vault, AWS Secrets Manager, cloud KMS).",
+    "why": "Hardcoded credentials, secrets in git, and plaintext config files are among the most common and most exploited vulnerabilities. Secrets management is the discipline of keeping credentials, API keys, and tokens out of code and config files, and into systems designed to store and distribute them safely.",
+    "when": "Designing or auditing how credentials are passed to applications. Reviewing code or pipelines for hardcoded secrets. Setting up a service that needs database credentials. Responding to a credential leak. Building secure infrastructure.",
+    "core_principle": "Secrets Are Not Config - Credentials, keys, and tokens are not configuration data. They require lifecycle management, access control, rotation, and auditing that no config file system provides.",
+    "career_relevance": {
+      "cloud_security": "Cloud secrets management (AWS Secrets Manager, Azure Key Vault, GCP Secret Manager) is foundational cloud security work. This is the context for those services.",
+      "security_engineer": "Secrets sprawl and hardcoded credential findings are among the most common in security assessments. Fixing them requires understanding this whole model.",
+      "devsecops": "Secrets management in CI/CD pipelines - avoiding secrets in environment variables, using vault references, rotating credentials - is core DevSecOps practice."
+    },
+    "instruction": "Understand and audit secrets management:\n1. The anti-patterns to eliminate:\n   - Hardcoded in code: `grep -rIE 'password.*=.*[\"\\x27][^\"\\x27]{4,}|api_key.*=|secret.*=.*[\"\\x27]' ~/. 2>/dev/null | grep -v '.git' | head -5`\n   - In git history: `find ~/ -name '.git' -type d -exec git -C {} log --all --oneline 2>/dev/null \\; | head -5`\n   - In environment (visible to all processes): `env | grep -iE 'key|secret|password|token' | head -5`\n2. Better patterns:\n   - Read from a file with strict permissions (600, owned by service user): `ls -la /etc/*.conf 2>/dev/null | grep -E '^-rw-------' | head -3`\n   - From a dedicated secrets manager via API (not stored locally)\n3. Understand the secrets manager model: credentials stored encrypted in a central service; applications authenticate to the service and receive the secret at runtime; secrets are rotated without touching code\n4. Explore cloud-equivalent concepts: AWS Secrets Manager, Azure Key Vault, GCP Secret Manager, HashiCorp Vault - all provide: encrypted storage, access control, audit trail, automatic rotation\n5. Audit for common leaks: `find / -name '*.env' -o -name '.env' -o -name 'credentials' -o -name 'secrets.yaml' 2>/dev/null | grep -v proc | head -10`\n6. Check for AWS credentials on disk: `find ~ /etc -name 'credentials' -path '*.aws*' 2>/dev/null`\n7. Reflect: even environment variables are imperfect - they appear in /proc/[PID]/environ, in logs, and can be inherited by child processes",
+    "command_hint": "env | grep -iE 'key|secret|password|token|aws' | head -5 && find ~ -name '.env' -o -name '*.env' 2>/dev/null | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/proc/[PID]/environ",
+        "purpose": "Environment variables of a running process - including any secrets passed as env vars",
+        "security_significance": "Secrets in environment variables are visible here to root - env vars are not truly secret",
+        "is_critical": true
+      },
+      {
+        "path": "~/.aws/credentials",
+        "purpose": "AWS CLI credential file - a common secrets leak location",
+        "security_significance": "AWS keys here grant access to cloud resources; must be 600 and audited for necessity",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/environment",
+        "purpose": "System-wide environment variables",
+        "security_significance": "A poor place for secrets - visible to all users and all processes",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "Secrets in git are permanent even after deletion - git history retains them; use git-secrets or truffleHog to scan",
+      "Environment variables appear in /proc/[PID]/environ, in shell history, and in crash dumps - they are less secret than they seem",
+      "A file with credentials that has world-readable permissions is as exposed as a hardcoded credential",
+      "Rotation is a key capability of real secrets managers - credentials that cannot be rotated quickly are a persistent risk",
+      "An audit log of who accessed which secret, and when, is a capability no config file provides"
+    ],
+    "common_mistakes": [
+      "Hardcoding credentials in source code or Dockerfiles",
+      "Passing secrets as environment variables in container definitions (visible in the task definition / pod spec)",
+      "Storing credentials in .env files and committing them to git",
+      "Using the same credential for development and production",
+      "Not rotating credentials after a potential exposure"
+    ],
+    "industry_standards": [
+      "OWASP A07:2021: Identification and Authentication Failures - includes credential management",
+      "NIST 800-53 IA-5: Authenticator Management",
+      "CIS Controls v8 4.7: Manage default accounts",
+      "MITRE ATT&CK T1552: Unsecured Credentials"
+    ],
+    "verification_command": "find ~ -name '.env' -o -name '*.env' 2>/dev/null | wc -l",
+    "expected_output": "Count of .env files in your home (ideally 0 for a clean system; any found warrant inspection)",
+    "hints": [
+      "Secrets anti-patterns: hardcoded, in git, in env vars, in world-readable files",
+      "Better: secrets manager, vault references, short-lived tokens, least-privilege credentials",
+      "Secrets in git are permanent - even after rm and commit, the history retains them",
+      "Env vars are not secret - they appear in /proc/[PID]/environ, shell history, and are inherited"
+    ],
+    "next_steps": [
+      "Task 131: Medium review - data protection at rest",
+      "Task 132: Encryption in transit vs at rest - putting it together",
+      "Task 134: Phase 4 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "first_exposure",
+    "prerequisites": ["dataprot_117", "iam_074", "foundation_033"],
+    "wsl_compatible": true,
+    "wsl_notes": "All secrets audit commands work in WSL2. The grep and find patterns are the same on any Linux system. This is a critical skill that transfers directly to production and cloud environments."
+  },
+  {
+    "task_id": "dataprot_131",
+    "concept_id": "disk_encryption",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 131,
+    "title": "Medium Review: Data Protection at Rest",
+    "what": "Review data-at-rest protection holistically: symmetric encryption, password hashing, LUKS volume encryption, and secrets management - assessed as layers of a coherent at-rest data protection strategy.",
+    "why": "Data at rest was protected through several mechanisms; reviewing them together, well-spaced, builds the integrated understanding of which control protects which threat. Real security work requires knowing which layer to apply and why.",
+    "when": "Data protection audits. Pre-deployment review. Compliance assessments (PCI-DSS, HIPAA, ISO 27001 all mandate data-at-rest protection). Interview practicals on data protection. Building a data classification and protection strategy.",
+    "core_principle": "Layer Protection by Sensitivity - Not all data needs all layers. Classification drives protection choices: volume encryption for the device, file encryption for individual sensitive files, password hashing for credentials, secrets management for keys and tokens.",
+    "career_relevance": {
+      "cloud_security": "Cloud data-at-rest controls layer volume encryption, object encryption, KMS, and secrets manager - this review is the foundation for designing those layers.",
+      "security_engineer": "Data classification and protection strategy are security-engineering deliverables; this integrated review is the required knowledge base.",
+      "devsecops": "Ensuring the right protection for the right data in a pipeline requires understanding the whole layer stack."
+    },
+    "instruction": "Integrated at-rest protection review:\n\n**Volume/disk level:**\n1. Check for encrypted volumes: `sudo dmsetup ls --target crypt 2>/dev/null || echo 'no dm-crypt volumes open'`\n2. Is /etc/crypttab configured (encrypted volumes at boot)?: `cat /etc/crypttab 2>/dev/null || echo 'no crypttab - full disk encryption may not be configured'`\n3. Do mounted filesystems include encrypted ones?: `mount | grep -E 'crypt|luks|ecrypt' || echo 'no obvious encrypted mounts'`\n\n**File level:**\n4. Any GPG-encrypted files in sensitive locations?: `find /etc /home -name '*.gpg' -o -name '*.asc' 2>/dev/null | head -5`\n5. Sensitive config files protected (600, not world-readable)?: `find /etc -type f -perm -004 -name '*.conf' 2>/dev/null | head -5`\n\n**Password storage:**\n6. Password hashing algorithm: `grep ENCRYPT_METHOD /etc/login.defs && sudo grep -oP '\\$[0-9a-z]+' /etc/shadow 2>/dev/null | sort | uniq -c`\n\n**Secrets:**\n7. Any .env or credentials files that should not be there?: `find / -name '.env' -o -name '*.env' -o -name 'credentials' 2>/dev/null | grep -v proc | head -5`\n8. AWS keys or other cloud credentials on disk?: `find ~ /etc -name 'credentials' 2>/dev/null`\n\n**Synthesize:** In 4 sentences - which at-rest protection layers are present, which are absent, what data is most at risk if the disk were stolen, and what is the top improvement?",
+    "command_hint": "sudo dmsetup ls --target crypt 2>/dev/null; grep ENCRYPT_METHOD /etc/login.defs; find ~ -name '.env' 2>/dev/null | head -5",
+    "filesystem_paths": [
+      {
+        "path": "/etc/crypttab",
+        "purpose": "Boot-time encrypted volume configuration",
+        "security_significance": "Defines which volumes are decrypted at boot and with what key material",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/shadow",
+        "purpose": "Password hash algorithm indicator",
+        "security_significance": "The $id prefix reveals whether a secure hashing algorithm is in use",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "No volume encryption means a stolen disk exposes all data regardless of file-level permissions",
+      "Volume encryption protects the physical layer; file encryption adds protection for individual sensitive files",
+      "An insecure password hashing algorithm ($1$=MD5) means a stolen shadow file is instantly crackable",
+      "Secrets found on disk or in .env files are a priority finding - they grant access to other systems",
+      "Protection must match the data classification: the most sensitive data needs the most layers"
+    ],
+    "common_mistakes": [
+      "Auditing file permissions without checking whether the volume itself is encrypted",
+      "Assuming a strong cipher in /etc/login.defs means existing passwords use it",
+      "Treating secrets in .env files as low-risk because they are 'just config'",
+      "Not synthesizing into a clear posture statement and top finding"
+    ],
+    "industry_standards": [
+      "NIST 800-111: Storage Encryption Technologies",
+      "NIST 800-53 SC-28: Protection of Information at Rest",
+      "PCI-DSS Requirement 3: Protect stored cardholder data",
+      "ISO 27001 A.10.1: Cryptographic controls"
+    ],
+    "verification_command": "sudo dmsetup ls --target crypt 2>/dev/null | wc -l",
+    "expected_output": "Count of open dm-crypt devices (0 = no LUKS volumes currently open; not necessarily bad if the host itself is volume-encrypted at boot)",
+    "hints": [
+      "Three at-rest layers: volume (LUKS/dm-crypt), file (GPG/OpenSSL), credential (password KDF + secrets manager)",
+      "Absent volume encryption = a stolen disk exposes everything regardless of other controls",
+      "Check both current algorithm (login.defs) and existing passwords ($id prefix in shadow) - they may differ",
+      "Secrets in any file on disk = a priority finding"
+    ],
+    "next_steps": [
+      "Task 132: Encryption in transit vs at rest - integrated view",
+      "Task 133: Long review - data protection in depth",
+      "Task 140: Phase 4 capstone"
+    ],
+    "difficulty": 3,
+    "time_goal_minutes": 14,
+    "exposure_type": "medium_review",
+    "prerequisites": ["dataprot_126", "dataprot_129", "dataprot_130"],
+    "wsl_compatible": true,
+    "wsl_notes": "Most at-rest protection checks work in WSL2. dm-crypt/LUKS inspection may show nothing (normal for WSL). The audit methodology and synthesis skill transfer directly."
+  },
+  {
+    "task_id": "dataprot_132",
+    "concept_id": "encryption_in_transit",
+    "phase": 4,
+    "domain": "Data Protection & Cryptography",
+    "sequence_number": 132,
+    "title": "Encryption in Transit vs At Rest - The Integrated View",
+    "what": "Synthesize encryption in transit (TLS, SSH tunnels, VPNs) and encryption at rest (LUKS, file encryption, encrypted secrets) into a unified data-protection model: understand when each applies, and identify the unprotected gaps between them.",
+    "why": "Data protection is not a single control - it is a layered strategy. Data at rest needs different protection from data in transit, and a secure channel into an unencrypted database is only half a solution. Understanding the full lifecycle of data protection - at rest, in transit, and in use - is what separates a complete security design from a patchwork of controls.",
+    "when": "Designing a data protection strategy. Auditing whether all paths are covered. Compliance assessments requiring encryption in transit AND at rest. Incident response (where was the data, was it encrypted at that point?). Recommending encryption controls for a new service.",
+    "core_principle": "Protect Data Through Its Lifecycle - Data in transit needs TLS/SSH/VPN; data at rest needs volume or file encryption; data in use (memory) has fewer options but requires process isolation and access control. Map the controls to the states.",
+    "career_relevance": {
+      "cloud_security": "Cloud encryption strategy maps exactly to this model: S3 SSE (at rest), TLS to S3 (in transit), Secrets Manager (credentials). This integrated view is essential cloud security thinking.",
+      "security_engineer": "Data protection gap analysis - finding where data is unprotected as it moves through a system - is a core security-engineering skill.",
+      "devsecops": "Ensuring a pipeline protects data both in transit and at rest, and identifying gaps, is a standard DevSecOps security review."
+    },
+    "instruction": "Map data protection through the lifecycle on this system:\n\n**Data in transit:**\n1. Is SSH properly configured (encrypted transport)?: `sudo grep -iE 'ciphers|macs|kexalgorithms' /etc/ssh/sshd_config 2>/dev/null || echo 'using SSH defaults (acceptable but worth reviewing)'`\n2. What TLS versions and ciphers are in use?: `echo | openssl s_client -connect localhost:443 2>/dev/null | grep -E 'Protocol|Cipher' || echo 'no local HTTPS service'`\n3. Any plaintext services that should be encrypted?: `ss -tln | grep -E ':21 |:23 |:80 |:110 |:143 '` (FTP, Telnet, HTTP, POP3, IMAP)\n\n**Data at rest:**\n4. Volume encryption: `sudo dmsetup ls --target crypt 2>/dev/null || echo 'no dm-crypt volumes'`\n5. Password storage algorithm: `grep ENCRYPT_METHOD /etc/login.defs`\n6. Secrets exposure: `find ~ /etc -name '.env' -o -name 'credentials' 2>/dev/null | head -3`\n\n**The gap analysis - where data may be unprotected:**\n7. Reason through the lifecycle: data flows from client (in transit over TLS) -> to server (in memory, unprotected) -> to disk (at rest; is it encrypted?). The in-memory state is the gap that volume and file encryption cannot protect.\n8. Map a specific example: a web application receives a password - is the connection TLS-encrypted (transit), is the password properly hashed before storage (at rest), and are the database credentials protected (secrets)?\n\n**Summary (4 sentences):** Describe the encryption posture for data in transit and at rest on this system, identify the most significant gap, and state what protection is absent for data in use.",
+    "command_hint": "ss -tln | grep -E ':21 |:23 |:80 ' && grep ENCRYPT_METHOD /etc/login.defs && sudo dmsetup ls --target crypt 2>/dev/null",
+    "filesystem_paths": [
+      {
+        "path": "/etc/ssh/sshd_config",
+        "purpose": "SSH cipher and MAC configuration - in-transit encryption settings",
+        "security_significance": "Controls the algorithms used for SSH sessions; weak ciphers here are a transit protection gap",
+        "is_critical": true
+      },
+      {
+        "path": "/etc/crypttab",
+        "purpose": "At-rest volume encryption configuration",
+        "security_significance": "Absence here may mean no boot-time volume encryption - an at-rest gap",
+        "is_critical": true
+      }
+    ],
+    "security_implications": [
+      "TLS secures data in transit; LUKS secures data at rest; but data in memory is always unprotected - that is the fundamental gap",
+      "A plaintext protocol (HTTP, FTP, Telnet) exposes all data in transit regardless of at-rest protection",
+      "Encrypted transit into an unencrypted database means the data is protected on the way in but unprotected at rest",
+      "Secrets must be protected both in transit (TLS/SSH channel) and at rest (encrypted secrets manager or volume)",
+      "Defense in depth for data: encrypt in transit, encrypt at rest, minimise time in memory, control access in all three states"
+    ],
+    "common_mistakes": [
+      "Encrypting data at rest but transmitting credentials over plaintext channels (or vice versa)",
+      "Treating TLS as sufficient protection without checking the at-rest state of the data it delivers",
+      "Not identifying plaintext services that are carrying sensitive data",
+      "Ignoring the in-memory state - it is a real gap that access control and isolation must address"
+    ],
+    "industry_standards": [
+      "NIST 800-53 SC-8 / SC-28: Transmission Confidentiality and Integrity / Protection of Information at Rest",
+      "PCI-DSS Requirements 3 and 4: Protect stored data; encrypt transmission of cardholder data",
+      "ISO 27001 A.10.1 / A.13.2.3: Cryptographic controls / Electronic messaging",
+      "GDPR Article 32: Security of processing - appropriate encryption in transit and at rest"
+    ],
+    "verification_command": "ss -tln | grep -cE ':21 |:23 ' || echo 'no obvious plaintext services'",
+    "expected_output": "0 (no FTP or Telnet listeners - good); any non-zero count means plaintext services are running",
+    "hints": [
+      "Three states: in transit (TLS/SSH/VPN), at rest (LUKS/file encryption/secrets manager), in use (memory - access control and isolation are the controls here)",
+      "Find plaintext services: FTP (:21), Telnet (:23), plain HTTP (:80), POP3 (:110), IMAP (:143)",
+      "A gap analysis asks: where does the data go, and is it protected at every step?",
+      "In-memory protection is minimal on purpose - this is why minimising data retention in memory matters"
+    ],
+    "next_steps": [
+      "Task 133: Long review - data protection in depth",
+      "Task 134: Short review - Phase 4 concepts consolidation",
+      "Task 140: Phase 4 capstone"
+    ],
+    "difficulty": 4,
+    "time_goal_minutes": 15,
+    "exposure_type": "medium_review",
+    "prerequisites": ["dataprot_123", "dataprot_129", "dataprot_130", "dataprot_131"],
+    "wsl_compatible": true,
+    "wsl_notes": "All gap-analysis commands work in WSL2. LUKS/dm-crypt may show nothing (normal for WSL). The integrated lifecycle reasoning and synthesis skill transfer directly to any production or cloud environment."
+  }
+]
